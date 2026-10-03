@@ -27,7 +27,17 @@ def _prepare_local_deployment(obs, config, extractor, seed):
 
 
 def _make_local_task(obs,provider,config,extractor,cache,H,O,V,allowed,rectangles,task_seed):
-    fresh=extract_local(extractor,obs,allowed,rectangles,seed=task_seed+10,margin=config.pixel_margin)
+    try:
+        fresh=extract_local(extractor,obs,allowed,rectangles,seed=task_seed+10,margin=config.pixel_margin)
+    except ValueError as error:
+        # These two declared frontend outcomes mean absent evidence. Numerical,
+        # calibration and contract errors must still stop the pipeline.
+        if str(error) not in (
+            'No permitted person was detected; dense correspondences cannot be fabricated',
+            'No permitted real RGB frame is available for extraction',
+        ):
+            raise
+        raise InsufficientObservations('Masked RGB task has no permitted evidence: '+str(error)) from error
     # Fixed permission set; absent detections remain zero-valued observations.
     context=permitted_context(replace(fresh,reliable_visible=allowed),allowed,'rgb_local_occlusion')
     assert_feature_permission(context,'rgb_local_occlusion')
