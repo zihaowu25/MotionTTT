@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "seed": 20261003,
+  "model": {
+    "num_vertices": 12,
+    "width": 16,
+    "feature_dim": 0,
+    "temporal_layers": 1,
+    "pose_bound": 0.1,
+    "step_bound": 0.02,
+    "output_gate_init": 0.05
+  },
+  "provider": {
+    "kind": "synthetic_math",
+    "depth": 5
+  },
+  "episode": {
+    "protocol": "synthetic_math",
+    "support_count": 2,
+    "support_seconds": [
+      0.1,
+      0.2
+    ],
+    "check_seconds": 0.1,
+    "deployment_seconds": 0.1,
+    "mask_mode": "mixed",
+    "min_context_points": 4,
+    "min_target_points": 1
+  },
+  "recovery_loss": {
+    "motion_weight": 0.1,
+    "keep_weight": 0.1,
+    "trust_weight": 0.001
+  },
+  "supervision": {
+    "hidden_weight": 1,
+    "visible_weight": 1,
+    "centered_mesh_weight": 1,
+    "world_mesh_weight": 0.1,
+    "root_weight": 1,
+    "step_weight": 1,
+    "joint_weight": 0
+  },
+  "training": {
+    "learning_rate": 0.001,
+    "gradient_accumulation": 2,
+    "checkpoint_every": 1,
+    "inner_steps": 1,
+    "inner_lr": 0.5,
+    "query_weight": 0.25,
+    "grad_clip": 1
+  },
+  "adaptation": {
+    "test_steps": 3,
+    "test_lr": 0.5,
+    "task_batch_size": 2,
+    "grad_clip": 1,
+    "improvement_threshold": 1e-06,
+    "check_steps": [
+      1,
+      3
+    ]
+  },
+  "tracking": {
+    "mode": "disabled"
+  },
+  "parts_path": "{dataset_root}/MotionTTT-debug/prepared/synthetic_v2/metadata/body_parts.json"
+}

@@ -1,0 +1,6 @@
+{
+  "project_root": "/path/to/MotionTTT",
+  "dataset_root": "/path/to/datasets",
+  "assets_root": "/path/to/MotionTTT/assets",
+  "external_backbone_root": "/path/to/external/DuoMo"
+}

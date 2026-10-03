@@ -12,6 +12,8 @@
 /logs/
 /wandb/
 /tensorboard/
+/skills
+/assets/
 
 # Model and dataset artifacts anywhere in the tree
 *.ckpt

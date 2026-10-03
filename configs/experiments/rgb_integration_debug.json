@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "seed": 20261003,
+  "diagnostic_only": true,
+  "training": false,
+  "observations": "/kling_test/gen4/wuzihao08/datasets/MotionTTT-debug/real_rgb/dance_prefix12/observations/dance_prefix12.npz",
+  "frontend_config": "/kling_test/gen4/wuzihao08/MotionTTT/configs/experiments/rgb_demo_debug.json",
+  "output_root": "/kling_test/gen4/wuzihao08/MotionTTT/assets/outputs/rgb_integration_debug_v2",
+  "provider": {
+    "upstream_root": "/kling_test/gen4/wuzihao08/open-source/DuoMo",
+    "checkpoint_root": "/kling_test/gen4/wuzihao08/MotionTTT/assets/checkpoints/external/reconstruction",
+    "steps": 50,
+    "confidence_scale": 100.0,
+    "device": "cuda"
+  },
+  "model": {
+    "num_vertices": 595,
+    "width": 256,
+    "feature_dim": 0,
+    "temporal_layers": 2,
+    "pose_bound": 0.05,
+    "step_bound": 0.01,
+    "output_gate_init": 0.01
+  },
+  "episode": {
+    "protocol": "rgb_occlusion",
+    "support_count": 1,
+    "support_seconds": [
+      0.034
+    ],
+    "check_seconds": 0.034,
+    "deployment_seconds": 0.0,
+    "mask_mode": "temporal",
+    "min_context_points": 4,
+    "min_target_points": 1,
+    "allow_diagnostic_visibility": true,
+    "min_confidence": 0.1
+  },
+  "adaptation": {
+    "test_steps": 1,
+    "test_lr": 0.1,
+    "task_batch_size": 1,
+    "grad_clip": 1.0,
+    "improvement_threshold": 1e-06,
+    "check_steps": [
+      1
+    ]
+  },
+  "recovery_loss": {
+    "motion_weight": 0.1,
+    "keep_weight": 0.1,
+    "trust_weight": 0.001
+  }
+}

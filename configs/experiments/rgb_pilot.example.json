@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "seed": 20261003,
+  "model": {
+    "num_vertices": 595,
+    "width": 256,
+    "feature_dim": 0,
+    "temporal_layers": 2,
+    "pose_bound": 0.05,
+    "step_bound": 0.01,
+    "output_gate_init": 0.01
+  },
+  "provider": {
+    "kind": "external_mesh",
+    "steps": 50,
+    "confidence_scale": 100
+  },
+  "episode": {
+    "protocol": "rgb_occlusion",
+    "support_count": 4,
+    "support_seconds": [
+      0.5,
+      1
+    ],
+    "check_seconds": 0.25,
+    "deployment_seconds": 0,
+    "mask_mode": "temporal",
+    "min_context_points": 4,
+    "min_target_points": 1,
+    "allow_diagnostic_visibility": true
+  },
+  "recovery_loss": {
+    "motion_weight": 0.1,
+    "keep_weight": 0.1,
+    "trust_weight": 0.001
+  },
+  "supervision": {
+    "hidden_weight": 1,
+    "visible_weight": 1,
+    "centered_mesh_weight": 1,
+    "world_mesh_weight": 0,
+    "root_weight": 1,
+    "step_weight": 1,
+    "joint_weight": 0
+  },
+  "training": {
+    "learning_rate": 0.0001,
+    "gradient_accumulation": 4,
+    "checkpoint_every": 100,
+    "inner_steps": 1,
+    "inner_lr": 0.1,
+    "query_weight": 0.25,
+    "grad_clip": 1
+  },
+  "adaptation": {
+    "test_steps": 3,
+    "test_lr": 0.1,
+    "task_batch_size": 4,
+    "grad_clip": 1,
+    "improvement_threshold": 1e-06,
+    "check_steps": [
+      1,
+      3
+    ]
+  },
+  "tracking": {
+    "mode": "disabled"
+  },
+  "parts_path": "{assets_root}/topology/declared_body_parts.json",
+  "extractor": {
+    "factory": "motionttt.backbones.external_rgb_extractor:factory",
+    "config": "configs/experiments/rgb_frontend.example.json",
+    "cache_enabled": true
+  }
+}

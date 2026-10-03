@@ -1,0 +1,20 @@
+{
+  "mode": "oracle_projection_diagnostic",
+  "source_manifest": "BEDLAM/manifests/sequences.jsonl",
+  "motion_root": "BEDLAM/raw/motions/selected",
+  "output_dir": "BEDLAM/diagnostics/oracle_projection_v1",
+  "model_root": "body_models/smplx_v1_1",
+  "model_version": "1.1",
+  "topology_root": "topology/external/reconstruction",
+  "root_joint_index": 12,
+  "sequence": "seq_000000",
+  "diagnostic_genders": [
+    "male",
+    "female"
+  ],
+  "start_frame": 39,
+  "clip_length": 8,
+  "oracle_raster_width": 160,
+  "oracle_depth_tolerance_m": 0.03,
+  "report_path": "diagnostics/oracle_projection_preparation_checks.json"
+}

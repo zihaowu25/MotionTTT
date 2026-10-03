@@ -1,32 +1,42 @@
 # MotionTTT
 
-MotionTTT is a research project on video-specific adaptation for human motion reconstruction under partial and long-duration occlusion. The central question is whether reliable observations from one test video can teach a small motion module to reconstruct that video's unseen movement more accurately.
+An independent research implementation for video-specific adaptation in occluded human motion reconstruction.
 
-We study a two-level recovery problem: artificially hide part of the reliable visible evidence to form a self-supervised adaptation task, then test whether the adapted model improves 3D reconstruction in separate, genuinely missing regions. The work combines occlusion-aware task construction, a controlled update of video-specific parameters, and evaluation of both hidden-region accuracy and visible-region stability. These are research hypotheses, not established results.
+The frozen external reconstruction backbone supplies a motion proposal. A project-owned motion module learns an initialization offline, copies its fast parameters for each test video, and updates those copies using recovery tasks made from reliable observations. Separate observations select the update or fall back to the static initialization. Test 3D labels are loaded only by the evaluation entry point.
 
-## Research boundaries
+## Implementation
 
-- The method, implementation, experiments, and eventual paper are developed as an independent project. A name shared with a prior system does not make its architecture or claims ours.
-- The initial backbone is a frozen external human-motion reconstruction model. DuoMo is one candidate backbone and a cited reference, kept under the ignored `OpenSource/` directory. No third-party source, checkpoints, licensed body models, datasets, or benchmark annotations are vendored into this repository.
-- Offline training may use 3D labels in an outer objective. At test time, adaptation uses only observations available in the test video; test 3D labels are for evaluation only.
-- A lower reprojection loss does not by itself establish better occluded 3D motion. We compare against the frozen backbone, a static module of the same capacity, and matched-compute alternatives.
+- Typed observations, separate labels, fixed camera/time/root conventions.
+- Structured H/O/V/M tasks, synchronized input sanitization, per-task proposals and verified caches.
+- Body/temporal encoder, functional fast MLP, bounded centered mesh and root-step corrections.
+- Supervised warm-up and full differentiable 1/3-step meta objectives.
+- Test adaptation, independent checks, fallback, numerical motion export and paired evaluation.
+- External backbone and RGB frontend adapters with explicit resource/protocol checks.
 
-## Repository layout
+The mathematical debug pipeline and released-feature frozen backbone have run on vt3. Real RGB adaptation and formal benchmark improvements are not established. Check current evidence and remaining data/resource requirements in [implementation and debug](skills/implementation_debug.md).
+
+## Layout
 
 ```text
-motionttt/          Project-owned interfaces and future algorithm code
-configs/            Portable configuration templates
-docs/               Method, data, experiment, and attribution notes
-scripts/            Reproducible project utilities
-OpenSource/         Ignored third-party checkouts, including DuoMo
-reproduction/       Ignored local baseline reports and media
-data/               Ignored datasets, annotations, and checkpoints
+motionttt/    contracts, data, observations, backbones, models, losses,
+              training, inference, evaluation and tracking
+scripts/      data preparation, cache, training, reconstruction, evaluation and debug
+configs/      portable JSON templates and ignored machine paths
+skills/       research plan, module documentation and verification reports
+assets/       ignored models, caches, environments, logs and previews
 ```
 
-The first code files contain only project-owned contracts. They do not implement or claim a working training or inference pipeline.
+Third-party code stays outside this project, at the server's `open-source/DuoMo` checkout. Its source revision, weights and parameters are recorded by the provider. Datasets and licensed assets are not vendored.
 
-## Development
+## Development and bounded acceptance
 
-The primary checkout is on the vt1 server at `/kling_test/gen4/wuzihao08/MotionTTT`. New implementation, training, and debugging happen there. This local checkout follows `origin/main` using `scripts/sync_local.sh`; the script refuses to overwrite local modifications. GitHub is a private collaboration remote during research. The repository should be reviewed for licensed assets, attribution, and submission anonymity before any public release.
+The authoritative checkout is `/kling_test/gen4/wuzihao08/MotionTTT` on `kml-gpu-vt3`. Dataset files belong in `/kling_test/gen4/wuzihao08/datasets`. Local files are a server mirror.
 
-See [research design](docs/research_design.md), [data contract](docs/data_contract.md), and [development conventions](docs/development.md).
+```bash
+cd /kling_test/gen4/wuzihao08/MotionTTT
+assets/environments/pilot/bin/python scripts/debug_implementation.py \
+  --output-dir '{assets_root}/runs/acceptance_new'
+assets/environments/pilot/bin/python scripts/check_model_runtime.py
+```
+
+The first command uses small mathematical fixtures and a fixed short optimizer budget. The second selects one idle GPU and verifies full meta gradients at T=120, N=595, width=256. These commands test implementation and resource usage; they do not measure real human reconstruction quality. See [the plan](skills/implementation_plan.md) for training and inference protocols.
