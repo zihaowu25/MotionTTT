@@ -26,6 +26,18 @@ def _prepare_local_deployment(obs, config, extractor, seed):
     return deployed,targets,H,O,deployment
 
 
+
+def _require_masked_evidence(context, minimum_points):
+    # Permissions from deployed O are not evidence in a newly masked RGB pass.
+    # Upstream reprojection guidance divides by the positive point count.
+    evidence = (context.allowed & (context.confidence > 0)
+                & torch.isfinite(context.uv).all(-1) & context.frame_valid[:, None])
+    count = int(evidence.sum())
+    if count < max(1, int(minimum_points)):
+        raise InsufficientObservations(
+            f'Masked RGB task has insufficient fresh dense evidence: {count} points')
+
+
 def _make_local_task(obs,provider,config,extractor,cache,H,O,V,allowed,rectangles,task_seed):
     try:
         fresh=extract_local(extractor,obs,allowed,rectangles,seed=task_seed+10,margin=config.pixel_margin)
@@ -41,6 +53,7 @@ def _make_local_task(obs,provider,config,extractor,cache,H,O,V,allowed,rectangle
     # Fixed permission set; absent detections remain zero-valued observations.
     context=permitted_context(replace(fresh,reliable_visible=allowed),allowed,'rgb_local_occlusion')
     assert_feature_permission(context,'rgb_local_occlusion')
+    _require_masked_evidence(context,config.min_context_points)
     metadata={'identity':{'clip_id':obs.clip_id,'person_id':obs.person_id,'source_group':obs.source_group},
         'extractor':extractor.fingerprint(),'pixel_rectangles':[r.__dict__ for r in rectangles],
         'pixel_exclusion_margin':config.pixel_margin,'masker_version':1,
