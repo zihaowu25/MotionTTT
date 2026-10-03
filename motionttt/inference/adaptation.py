@@ -15,12 +15,17 @@ class AdaptationConfig:
     grad_clip: float = 1.0
     improvement_threshold: float = 1e-6
     check_steps: tuple[int,...] = (1,3)
+    max_visible_score_increase: float | None = None
+    max_root_change_m: float | None = None
 
     def validate(self):
         if self.test_steps < 0 or not math.isfinite(self.test_lr) or self.test_lr <= 0 or self.task_batch_size < 1 or not math.isfinite(self.grad_clip) or self.grad_clip <= 0:
             raise ValueError("Invalid adaptation configuration")
         if not math.isfinite(self.improvement_threshold) or self.improvement_threshold < 0:
             raise ValueError("Improvement threshold must be nonnegative")
+        for bound in (self.max_visible_score_increase, self.max_root_change_m):
+            if bound is not None and (not math.isfinite(bound) or bound < 0):
+                raise ValueError("Guard bounds must be finite and nonnegative")
         if any(s<1 or s>self.test_steps for s in self.check_steps):
             raise ValueError("Check steps must lie inside the update budget")
 
@@ -51,9 +56,9 @@ def static_prediction(model,task):
         model.train(training)
 
 
-def score_check(prediction,targets,mask,config=None):
+def score_check(prediction,targets,mask,config=None,anchor_mask=None):
     try:
-        score=observation_recovery_score(prediction,targets,mask,config)
+        score=observation_recovery_score(prediction,targets,mask,config,anchor_mask=anchor_mask)
         return float(score.total.detach())
     except InvalidRecoveryTask:
         return math.inf
@@ -75,7 +80,9 @@ def adapt_episode(episode:Episode,model,config=None,recovery=None):
         best=clone_fast_weights(W0,detach=True)
         with torch.no_grad():
             initial_prediction=model(episode.query_task,W=best)
-            initial=score_check(initial_prediction,episode.targets,episode.V,recovery)
+            initial=score_check(initial_prediction,episode.targets,episode.V,recovery,episode.A)
+            baseline_final=model(episode.final_task,W=best)
+            baseline_visible=score_check(baseline_final,episode.targets,episode.O,recovery,episode.O)
         best_score=initial;selected=0
         eligible=bool(episode.V.any()) and bool(episode.A.any()) and bool(episode.support)
         if not eligible:reason="insufficient_independent_observations"
@@ -102,9 +109,17 @@ def adapt_episode(episode:Episode,model,config=None,recovery=None):
                           **update_stats,"relative_weight_distance":float(relative_weight_distance(W,W0).detach())}
                     if step in config.check_steps:
                         with torch.no_grad():
-                            score=score_check(model(episode.query_task,W=W),episode.targets,episode.V,recovery)
+                            score=score_check(model(episode.query_task,W=W),episode.targets,episode.V,recovery,episode.A)
+                            candidate_final=model(episode.final_task,W=W)
+                            visible=score_check(candidate_final,episode.targets,episode.O,recovery,episode.O)
+                            root_change=float(torch.linalg.vector_norm(candidate_final.root_world-baseline_final.root_world,dim=-1).max())
+                        visible_ok=config.max_visible_score_increase is None or (math.isfinite(visible) and visible <= baseline_visible+config.max_visible_score_increase)
+                        root_ok=config.max_root_change_m is None or root_change <= config.max_root_change_m
+                        item.update(visible_score=visible if math.isfinite(visible) else None,
+                                    root_change_m=root_change, guard_pass=visible_ok and root_ok,
+                                    rejection_reason="" if visible_ok and root_ok else ("visible_regression" if not visible_ok else "root_change"))
                         item["check_score"]=score if math.isfinite(score) else None
-                        if math.isfinite(score) and score<best_score-config.improvement_threshold:
+                        if visible_ok and root_ok and math.isfinite(score) and score<best_score-config.improvement_threshold:
                             best=clone_fast_weights(W,detach=True);best_score=score;selected=step
                             reason="independent_check_improved"
                     trace.append(item)

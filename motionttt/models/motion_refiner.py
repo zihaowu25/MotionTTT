@@ -21,6 +21,8 @@ class AdapterConfig:
     step_bound: float = 0.01
     temporal_layers: int = 2
     output_gate_init: float = 0.01
+    root_policy: str = "legacy"
+    root_delta_bound: float = 0.005
 
     def validate(self):
         if self.num_vertices <= 0 or self.width <= 0 or (self.hidden_width is not None and self.hidden_width <= 0):
@@ -29,6 +31,10 @@ class AdapterConfig:
             raise ValueError("Feature dimension and layer count cannot be negative")
         if not math.isfinite(self.pose_bound) or not math.isfinite(self.step_bound) or self.pose_bound <= 0 or self.step_bound <= 0:
             raise ValueError("Residual bounds must be finite and positive")
+        if self.root_policy not in ("legacy", "frozen", "bounded"):
+            raise ValueError("Unknown root policy")
+        if not math.isfinite(self.root_delta_bound) or self.root_delta_bound <= 0:
+            raise ValueError("Root displacement bound must be finite and positive")
         if not 0 < self.output_gate_init < 1:
             raise ValueError("Output gate must initialize strictly between zero and one")
         return self
@@ -73,6 +79,17 @@ class MotionRefiner(nn.Module):
         delta_step = self.config.step_bound * torch.tanh(raw_step)
         delta_step = torch.cat((torch.zeros_like(delta_step[:1]), delta_step[1:]), dim=0)
         delta_step = torch.where(valid[:, None], delta_step, torch.zeros_like(delta_step))
+        if self.config.root_policy == "frozen":
+            delta_step = delta_step * 0
+        elif self.config.root_policy == "bounded":
+            # Bound accumulated offsets, rather than each interval independently.
+            bound = self.config.root_delta_bound
+            offsets = bound * torch.tanh(delta_step.cumsum(0) / bound)
+            # Padding cannot create a displacement discontinuity.
+            offsets = torch.cumsum(torch.where(valid[:, None],
+                torch.cat((offsets[:1], offsets[1:] - offsets[:-1]), 0),
+                torch.zeros_like(offsets)), 0)
+            delta_step = torch.cat((torch.zeros_like(offsets[:1]), offsets[1:] - offsets[:-1]), 0)
         centered = task.proposal.centered_mesh + delta_pose
         steps = task.proposal.root_step + delta_step
         steps = torch.where(valid[:, None], steps, torch.zeros_like(steps))

@@ -31,6 +31,8 @@ class EpisodeConfig:
     allow_diagnostic_visibility: bool = False
     min_confidence: float = 0.1
     max_speed_pixels_per_second: float | None = None
+    local_band: str = "upper"
+    pixel_margin: float = 2.0
 
 class InsufficientObservations(ValueError):
     """Valid observations cannot support the requested recovery/check task."""
@@ -42,6 +44,8 @@ class TaskBuilder:
             raise TypeError("TaskBuilder accepts observations only; never a raw sample containing labels")
         observations.validate()
         if protocol not in PROTOCOLS:raise ValueError("Unknown evidence protocol")
+        if protocol == "rgb_local_occlusion":
+            raise ValueError("Local RGB tasks require explicit pixel plans; use the local task builder")
         if protocol=="rgb_occlusion" and not isinstance(extractor,MaskedRGBExtractor):
             raise RuntimeError("RGB tasks require a real configured MaskedRGBExtractor; released-feature hiding is a different protocol")
         if type(provider).__name__=="SyntheticMathProvider" and protocol!="synthetic_math":
@@ -170,6 +174,9 @@ def make_final_task(obs,provider,config=None,cache=None,seed=0,extractor=None):
     runs on all O. A provider with no permitted evidence may explicitly fail.
     """
     config=config or EpisodeConfig()
+    if config.protocol == "rgb_local_occlusion":
+        from .local_episodes import make_local_final_task
+        return make_local_final_task(obs,provider,config,extractor=extractor,cache=cache,seed=seed)
     cleaned,targets,H,O,explicit=_prepare_deployment(obs,provider,config,seed,extractor)
     V=_reserved_check(O,cleaned,config,seed,strict=False) if config.check_seconds>0 else torch.zeros_like(O)
     builder=_builder(cleaned,provider,cache,config,extractor,H,O,V,explicit)
@@ -178,6 +185,10 @@ def make_final_task(obs,provider,config=None,cache=None,seed=0,extractor=None):
 
 def build_episode(obs,provider,config=None,labels=None,cache=None,seed=0,extractor=None):
     config=config or EpisodeConfig()
+    if config.protocol == "rgb_local_occlusion":
+        from .local_episodes import build_local_episode
+        return build_local_episode(obs,provider,config,extractor=extractor,cache=cache,
+                                   seed=seed,labels=labels)[0]
     if config.support_count<1 or not config.support_seconds or config.check_seconds<=0:
         raise ValueError("A recovery episode requires support durations and a reserved check")
     cleaned,targets,H,O,explicit=_prepare_deployment(obs,provider,config,seed,extractor)

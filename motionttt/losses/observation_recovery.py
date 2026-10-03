@@ -28,8 +28,12 @@ class RecoveryLossConfig:
     trust_weight: float = 0.001
     robust_epsilon: float = 0.001
     minimum_depth: float = 1e-5
+    projection_mode: str = "absolute"
+    minimum_anchor_points: int = 3
 
     def validate(self):
+        if self.projection_mode not in ("absolute", "relative") or self.minimum_anchor_points < 1:
+            raise ValueError("Invalid projection mode or anchor count")
         for name in ("motion_weight", "keep_weight", "trust_weight"):
             if not math.isfinite(getattr(self, name)) or getattr(self, name) < 0:
                 raise ValueError(f"{name} must be finite and nonnegative")
@@ -121,8 +125,21 @@ def _validate_masks(A: Tensor, M: Tensor, shape) -> None:
         raise ValueError("M must be a subset of A")
 
 
+
+def relative_coordinates(uv, target_uv, confidence, anchors, legal, config):
+    """Subtract a common fixed kept-point centroid; no missing target is an anchor."""
+    fixed = anchors.detach() & (confidence > 0)
+    usable_frames = fixed.sum(-1) >= config.minimum_anchor_points
+    if bool((fixed & ~legal).any()):
+        raise InvalidRecoveryTask("Invalid projection at fixed kept anchors")
+    weights = confidence.detach() * fixed
+    denom = weights.sum(-1).clamp_min(1e-12)[:, None, None]
+    pred_center = (uv * weights[..., None]).sum(1, keepdim=True) / denom
+    target_center = (target_uv * weights[..., None]).sum(1, keepdim=True) / denom
+    return uv - pred_center, target_uv - target_center, usable_frames
+
 def observation_recovery_score(prediction: MotionPrediction, targets: RecoveryTargets, mask: Tensor,
-                               config: RecoveryLossConfig | None = None) -> LossBreakdown:
+                               config: RecoveryLossConfig | None = None, *, anchor_mask: Tensor | None = None) -> LossBreakdown:
     """Fixed independent 2D score, useful for V selection without labels."""
     config = (config or RecoveryLossConfig()).validate()
     target_uv, confidence, fixed_valid = _fixed_targets(targets, prediction.mesh_world.dtype)
@@ -132,6 +149,12 @@ def observation_recovery_score(prediction: MotionPrediction, targets: RecoveryTa
     uv, _, legal = normalized_projection(prediction, targets, minimum_depth=config.minimum_depth)
     if bool((active & ~legal).any()):
         raise InvalidRecoveryTask("Prediction has nonfinite coordinates or nonpositive depth at fixed check targets")
+    if config.projection_mode == "relative":
+        if anchor_mask is None or anchor_mask.shape != mask.shape or anchor_mask.dtype != torch.bool:
+            raise ValueError("Relative score requires fixed anchor_mask")
+        uv, target_uv, frames = relative_coordinates(uv, target_uv, confidence,
+            anchor_mask & fixed_valid, legal, config)
+        active = active & frames[:, None]
     loss, count = weighted_robust_mean(uv - target_uv, confidence * active, epsilon=config.robust_epsilon, required=True)
     return LossBreakdown(loss, {"recovery": loss}, {"recovery": count})
 
@@ -147,6 +170,12 @@ def self_supervised_loss(pred: MotionPrediction, targets: RecoveryTargets, A: Te
     uv, _, legal = normalized_projection(pred, targets, minimum_depth=config.minimum_depth)
     if bool((active_A & ~legal).any()):
         raise InvalidRecoveryTask("Prediction has nonfinite coordinates or nonpositive depth at fixed reliable evidence")
+    anchor_frames = torch.ones(len(uv), dtype=torch.bool, device=uv.device)
+    if config.projection_mode == "relative":
+        uv, target_uv, anchor_frames = relative_coordinates(uv, target_uv, confidence,
+            active_A & ~M.detach(), legal, config)
+        active_A = active_A & anchor_frames[:, None]
+        active_M = active_M & anchor_frames[:, None]
     # Explicit substitution prevents invalid unobserved coordinates from entering
     # either the residual or the temporal derivative before masking.
     uv = torch.where(active_A[..., None], uv, torch.zeros_like(uv))

@@ -289,6 +289,8 @@ class UpstreamRGBPlugin:
         self._resource_identity = None
         if config.get("person_protocol", "single_person_only") != "single_person_only":
             raise ValueError("The current RGB frontend requires an explicitly single-person clip; multi-person identity anchoring is not implemented")
+        if config.get("ambiguous_frame_policy", "fail") not in ("fail", "exclude"):
+            raise ValueError("Unknown ambiguous-frame policy")
         detector_iou = float(config.get("minimum_detection_box_iou", .5))
         if not math.isfinite(detector_iou) or not 0 < detector_iou <= 1:
             raise ValueError("minimum_detection_box_iou must lie in (0,1]")
@@ -297,6 +299,10 @@ class UpstreamRGBPlugin:
             value = float(config.get(field, default))
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(field + " must be finite and positive")
+        for name, default in (("geometry_shift_fraction", .03), ("geometry_consistency_max_fraction", .015)):
+            value = float(config.get(name, default))
+            if not math.isfinite(value) or not 0 < value < 1:
+                raise ValueError(name + " must lie in (0,1)")
         if config.get("device", "cuda") != "cuda":
             raise ValueError("Released PHMR implementation explicitly requires CUDA")
 
@@ -362,7 +368,9 @@ class UpstreamRGBPlugin:
                     "minimum_detection_box_iou": .5, "confidence_scale": 100., "consistency_max_px": 20.,
                     "brightness_factor": .9, "dense_threshold_raw": 10., "min_sparse_confidence": .5,
                     "min_sparse_count": 7, "vitpose_batch_size": 8, "dense_batch_size": 8,
-                    "feature_batch_size": 4, "device": "cuda"}
+                    "feature_batch_size": 4, "device": "cuda",
+                    "ambiguous_frame_policy": "fail", "geometry_consistency": False, "geometry_shift_fraction": .03,
+                    "geometry_consistency_max_fraction": .015}
         options = {name: self.config.get(name, default) for name, default in defaults.items()}
         numerical = {"float32_matmul_precision": torch.get_float32_matmul_precision(),
                      "cuda_matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
@@ -453,8 +461,10 @@ class UpstreamRGBPlugin:
                     if detections is not None:
                         people = detections.cls.detach().cpu().long() == 0
                         count = int(people.sum())
-                        if count > 1:
+                        if count > 1 and self.config.get("ambiguous_frame_policy", "fail") == "fail":
                             raise ValueError("Multiple visible people make identity ambiguous in the single-person RGB protocol")
+                        # An ambiguous frame contributes no box, UV or feature.
+                        # Never choose one of its people as trusted evidence.
                         if count == 1 and detections.id is not None:
                             raw_boxes[index] = detections.xyxy.detach().cpu()[people][0]
                             observed[index] = True
@@ -524,6 +534,27 @@ class UpstreamRGBPlugin:
             sparse_ok = (second_sparse[:, :, -1] >= float(self.config.get("min_sparse_confidence", .5))).sum(-1) >= int(self.config.get("min_sparse_count", 7))
             consistency[second_indices] &= sparse_ok[:, None]
             consistency[second_indices] &= torch.isfinite(second_dense[:, :, -1]) & (second_dense[:, :, -1] > float(self.config.get("dense_threshold_raw", 10.)))
+        if self.config.get("geometry_consistency", False):
+            shift = max(1, round(w * float(self.config.get("geometry_shift_fraction", .03))))
+            translated = []
+            for frame in selected:
+                moved = np.zeros_like(frame); moved[:, shift:] = frame[:, :-shift]
+                translated.append(moved)
+            moved_boxes, moved_detected = self._boxes_from_masked_pixels(translated)
+            good = moved_detected & (moved_boxes[:, 2] > moved_boxes[:, 0]) & (moved_boxes[:, 3] > moved_boxes[:, 1])
+            selected_moved = torch.nonzero(good).flatten()
+            equivariant = torch.zeros_like(consistency)
+            if len(selected_moved):
+                moved_sparse, moved_dense = self._pose_dense([translated[int(i)] for i in selected_moved], moved_boxes[selected_moved])
+                moved_uv = moved_dense[:, :, :2] - torch.tensor([shift, 0.])
+                distance = torch.linalg.vector_norm(moved_uv - dense_points[selected_moved, :, :2], dim=-1)
+                diagonal = torch.linalg.vector_norm(selected_boxes[selected_moved, 2:] - selected_boxes[selected_moved, :2], dim=-1)
+                threshold = (diagonal * float(self.config.get("geometry_consistency_max_fraction", .015))).clamp_min(2.)
+                sparse_ok = (moved_sparse[:, :, -1] >= float(self.config.get("min_sparse_confidence", .5))).sum(-1) >= int(self.config.get("min_sparse_count", 7))
+                equivariant[selected_moved] = torch.isfinite(distance) & (distance <= threshold[:, None]) & sparse_ok[:, None]
+                equivariant[selected_moved] &= moved_dense[:, :, -1] > float(self.config.get("dense_threshold_raw", 10.))
+                equivariant[selected_moved] &= (dense_points[selected_moved, :, 0] < w - shift)
+            consistency &= equivariant
         image = self.models["image"]
         dataset = image.get_inference_dataset(selected, selected_boxes, calibration["K"][indices].cpu())
         loader = DataLoader(dataset, batch_size=int(self.config.get("feature_batch_size", 4)), shuffle=False, num_workers=0, collate_fn=lambda items: items)
@@ -552,7 +583,7 @@ class UpstreamRGBPlugin:
         result_uv[indices], result_confidence[indices] = uv, confidence
         result_reliable[indices], result_features[indices] = reliable, features
         return ExtractedEvidence(result_uv, result_confidence, result_features, result_reliable,
-            "dense_inverse_variance_plus_independent_vitpose_and_photometric_consistency_diagnostic")
+            "dense_inverse_variance_plus_vitpose_photometric" + ("_translation" if self.config.get("geometry_consistency", False) else "") + "_diagnostic")
 
 
 def masked_plugin_factory(*, resources=None, **config):

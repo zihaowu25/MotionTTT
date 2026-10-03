@@ -4,7 +4,7 @@ import torch
 from torch import Tensor
 from motionttt.contracts import ObservationBundle, PermittedContext
 
-PROTOCOLS = ("released_2d_only", "released_feature_frame_drop", "rgb_occlusion", "synthetic_math")
+PROTOCOLS = ("released_2d_only", "released_feature_frame_drop", "rgb_occlusion", "rgb_local_occlusion", "synthetic_math")
 
 def validate_allowed(obs: ObservationBundle, allowed: Tensor):
     if not isinstance(allowed, Tensor) or allowed.dtype != torch.bool or allowed.shape != obs.confidence.shape:
@@ -26,7 +26,7 @@ def sanitize_observations(obs: ObservationBundle, allowed: Tensor, protocol="rel
     # therefore clears the entire global feature; only the explicit 2D-only
     # ablation is allowed to retain global image features.
     feature_allowed = None
-    if features is not None and protocol == "rgb_occlusion" and obs.feature_allowed is not None:
+    if features is not None and protocol in ("rgb_occlusion", "rgb_local_occlusion") and obs.feature_allowed is not None:
         # The trusted RGB extractor has already erased structural M/V pixels.
         # Natural unreliable points are not an extra image occlusion. Any NEW
         # permission removal from this bundle still invalidates the full frame.
@@ -55,7 +55,7 @@ def assert_feature_permission(context: PermittedContext, protocol: str):
         raise ValueError("Unknown protocol")
     if context.features is not None and protocol != "released_2d_only":
         permitted_frames = context.allowed.all(-1)
-        if protocol == "rgb_occlusion" and context.feature_allowed is not None:
+        if protocol in ("rgb_occlusion", "rgb_local_occlusion") and context.feature_allowed is not None:
             permitted_frames = context.feature_allowed
         if bool(torch.count_nonzero(context.features[~permitted_frames])):
             raise ValueError("Global feature leaks hidden body/time evidence")

@@ -13,7 +13,7 @@ def resident_bank(manifest, index, split, device, load_labels):
     for record in records:
         if record['clip_id'] not in rows:
             continue
-        if split == 'train' and record['deployment_seconds'] != .5:
+        if split == 'train' and record['metadata'].get('protocol_version') != 'local_recovery_v2' and record['deployment_seconds'] != .5:
             continue
         if sha256_file(record['path']) != record['sha256']:
             raise ValueError('Episode bank checksum changed')

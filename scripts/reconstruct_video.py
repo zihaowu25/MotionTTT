@@ -51,8 +51,8 @@ def main():
         obs,unused,row=dataset[matches[0]]
     else:
         if not a.extractor or not a.extractor_config:raise ValueError("Raw video requires a frozen extractor and calibrated configuration")
-        if config.get("episode",{}).get("protocol")!="rgb_occlusion":
-            raise ValueError("Raw-video adaptation requires explicit rgb_occlusion episode protocol")
+        if config.get("episode",{}).get("protocol") not in ("rgb_occlusion","rgb_local_occlusion"):
+            raise ValueError("Raw-video adaptation requires an explicit RGB episode protocol")
         module,name=a.extractor.split(":",1)
         factory=getattr(importlib.import_module(module),name)
         extraction=load_config(resolve_path(a.extractor_config,paths))

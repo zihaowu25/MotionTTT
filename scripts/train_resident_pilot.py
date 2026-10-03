@@ -25,8 +25,9 @@ def main():
     p.add_argument('--stage', choices=['warmup','meta'], required=True)
     p.add_argument('--steps', type=int, required=True)
     p.add_argument('--resume'); p.add_argument('--initialize-from')
+    p.add_argument('--allow-root-policy-transfer',action='store_true',help='Initialize compatible weights with explicitly changed root policy')
     a = p.parse_args()
-    if a.steps < 1 or (a.resume and a.initialize_from): raise ValueError('Invalid run bounds')
+    if a.steps < 1 or (a.resume and a.initialize_from) or (a.allow_root_policy_transfer and not a.initialize_from): raise ValueError('Invalid run bounds')
     rank = int(os.environ.get('RANK',0)); world = int(os.environ.get('WORLD_SIZE',1))
     torch.set_num_threads(2); torch.cuda.set_device(0)
     if torch.cuda.device_count() != 1: raise ValueError('Expose exactly one reserved GPU per worker')
@@ -45,13 +46,22 @@ def main():
     out = Path(a.output_dir); out.mkdir(parents=True,exist_ok=True)
     start_step = 0
     if a.resume:
+        preview = torch.load(a.resume,map_location='cpu',weights_only=True)
+        if 'initialization' in preview.get('provenance',{}):
+            binding['initialization']=preview['provenance']['initialization']
         state = load_checkpoint(a.resume,model,optimizer,binding)
         rank_rng = state['distributed_rng_states']
         if len(rank_rng) != world: raise ValueError('Resume world size changed')
         restore_rng(rank_rng[rank]); start_step = state['step']
     elif a.initialize_from:
         state = load_checkpoint(a.initialize_from,model)
-        if state['config']['model'] != config['model'] or state['provenance'].get('diagnostic_only'):
+        old_model = dict(state['config']['model']); new_model = dict(config['model'])
+        if a.allow_root_policy_transfer:
+            for field in ('root_policy','root_delta_bound'):
+                old_model.pop(field,None); new_model.pop(field,None)
+        binding['initialization']={'checkpoint_sha256':sha256_file(a.initialize_from),
+            'root_policy_transfer':a.allow_root_policy_transfer,'previous_model':state['config']['model']}
+        if old_model != new_model or state['provenance'].get('diagnostic_only'):
             raise ValueError('Initialization configuration or provenance differs')
     if start_step >= a.steps: raise ValueError('Target updates already reached')
     if world > 1:
