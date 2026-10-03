@@ -168,6 +168,8 @@ def bedlam_source_records(config, paths):
     manifest = _dataset_path(paths, config["source_manifest"])
     motion_root = _dataset_path(paths, config["motion_root"])
     records = []
+    manifest_digest = sha256_file(manifest)
+    motion_digests = {}
     for scene_record in read_jsonl(manifest):
         scene = json.loads(Path(scene_record["scene"]).read_text())
         for body in scene["bodies"]:
@@ -195,8 +197,8 @@ def bedlam_source_records(config, paths):
                 "person_group_id": person, "person_id": reference.subject,
                 "camera_group_id": recording, "camera_id": recording + "/camera",
                 "body": body, "scene_record": scene_record, "motion": str(motion_path),
-                "motion_sha256": sha256_file(motion_path), "motion_info": info,
-                "gender": gender, "num_betas": shape_count, "source_manifest_sha256": sha256_file(manifest),
+                "motion_sha256": motion_digests.setdefault(str(motion_path), sha256_file(motion_path)) if str(motion_path) not in motion_digests else motion_digests[str(motion_path)], "motion_info": info,
+                "gender": gender, "num_betas": shape_count, "source_manifest_sha256": manifest_digest,
                 "diagnostic_only": False,
             })
     return records

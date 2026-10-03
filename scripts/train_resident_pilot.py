@@ -25,6 +25,8 @@ def main():
     p.add_argument('--stage', choices=['warmup','meta'], required=True)
     p.add_argument('--steps', type=int, required=True)
     p.add_argument('--resume'); p.add_argument('--initialize-from')
+    p.add_argument('--run-scope',choices=['reviewed_internal_real_rgb_pilot','project_research_formal_v1'],default='reviewed_internal_real_rgb_pilot')
+    p.add_argument('--shuffle-episodes',action='store_true')
     p.add_argument('--allow-root-policy-transfer',action='store_true',help='Initialize compatible weights with explicitly changed root policy')
     a = p.parse_args()
     if a.steps < 1 or (a.resume and a.initialize_from) or (a.allow_root_policy_transfer and not a.initialize_from): raise ValueError('Invalid run bounds')
@@ -42,7 +44,7 @@ def main():
     recovery, supervision = loss_configs(config)
     optimizer = torch.optim.AdamW(model.parameters(),lr=lr)
     binding = provenance(config,a.manifest,paths,a.stage)
-    binding.update({'episode_index_sha256':sha256_file(a.bank_index),'world_size':world,'global_episode_batch':world*accum,'scope':'reviewed_internal_real_rgb_pilot','labels_in_inner_loop':False})
+    binding.update({'episode_index_sha256':sha256_file(a.bank_index),'world_size':world,'global_episode_batch':world*accum,'scope':a.run_scope,'shuffle_episodes':a.shuffle_episodes,'labels_in_inner_loop':False})
     out = Path(a.output_dir); out.mkdir(parents=True,exist_ok=True)
     start_step = 0
     if a.resume:
@@ -70,16 +72,21 @@ def main():
     if len({row['clip_id'] for _,_,row,_ in episodes}) != len(episodes): raise ValueError('Unexpected duplicate training videos')
     logger = None; run_url = None
     if rank == 0:
-        logger = ExperimentLogger(out/'tracking', {**config,'run_scope':binding}, run_id=out.name, **config['tracking'])
+        logger = ExperimentLogger(out/'tracking', {**config,'run_scope':binding}, run_id=(out.parent.name+'_'+out.name if a.run_scope=='project_research_formal_v1' else out.name), **config['tracking'])
         run_url = logger.run.url if logger.run is not None else None
         atomic_json(out/'run.json',{'wandb_url':run_url,'provenance':binding,'started_at':time.time()})
     if world > 1: dist.barrier()
     started = time.perf_counter(); torch.cuda.reset_peak_memory_stats()
     try:
+        permutations={}
         for update in range(start_step,a.steps):
             tick=time.perf_counter(); optimizer.zero_grad(set_to_none=True); records=[]
             for micro in range(accum):
-                index=(update*world*accum+rank*accum+micro)%len(episodes)
+                global_index=update*world*accum+rank*accum+micro
+                epoch,index=divmod(global_index,len(episodes))
+                if a.shuffle_episodes:
+                    if epoch not in permutations:permutations={epoch:np.random.default_rng(seed+epoch).permutation(len(episodes))}
+                    index=int(permutations[epoch][index])
                 episode,_,_,_=episodes[index]
                 if a.stage == 'warmup': loss, stats = warmup_objective(episode,model,supervision)
                 else: loss, stats = meta_objective(episode,model,inner,recovery,supervision)

@@ -1,0 +1,39 @@
+{
+  "mode": "bedlam",
+  "source_manifest": "BEDLAM/versions/formal_v1/manifests/selected_sequences.jsonl",
+  "motion_root": "BEDLAM/raw/motions/selected",
+  "output_dir": "BEDLAM/prepared/motionttt_formal_v1",
+  "model_root": "body_models/smplx_v1_1",
+  "model_version": "1.1",
+  "topology_root": "topology/external/reconstruction",
+  "root_joint_index": 12,
+  "clip_length": 120,
+  "stride": 120,
+  "keep_short": true,
+  "seed": 7,
+  "split_fractions": {
+    "train": 0.7,
+    "validation": 0.15,
+    "test": 0.15
+  },
+  "observation_mode": "detector",
+  "observation_manifest": null,
+  "projection_review": null,
+  "sequences": [],
+  "max_source_records": 0,
+  "oracle_raster_width": 320,
+  "oracle_depth_tolerance_m": 0.03,
+  "synthetic_debug": {
+    "output_dir": "MotionTTT-debug/prepared/synthetic_v2",
+    "num_clips": 8,
+    "clip_length": 24,
+    "num_points": 12,
+    "fps": 30,
+    "seed": 7,
+    "observation_noise_px": 0.15,
+    "split_fractions": {
+      "train": 0.75,
+      "validation": 0.25
+    }
+  }
+}

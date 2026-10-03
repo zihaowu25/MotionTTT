@@ -100,7 +100,7 @@ def requirements(dataset, scene_limit):
     return scenes, instances, required
 
 
-def member_index(archive, required):
+def member_index(archive, required, max_selected_bytes=MAX_SELECTED_BYTES):
     """Accept direct subject/motion or original moving_body_para layout."""
     candidates = defaultdict(list)
     names = set()
@@ -124,8 +124,8 @@ def member_index(archive, required):
     if ambiguous:
         raise ValueError("Ambiguous motion matches: " + ", ".join(ambiguous[:5]))
     selected = {key: members[0] for key, members in candidates.items()}
-    if sum(info.file_size for info in selected.values()) > MAX_SELECTED_BYTES:
-        raise ValueError("Selected motion files exceed 2 GiB bound")
+    if sum(info.file_size for info in selected.values()) > max_selected_bytes:
+        raise ValueError("Selected motion files exceed configured byte bound")
     return selected
 
 
@@ -254,7 +254,8 @@ def inspect_motion(payload, instances):
         }
 
 
-def ingest_motion_archive(paths, archive_path, scene_limit=None, inspect_only=False):
+def ingest_motion_archive(paths, archive_path, scene_limit=None, inspect_only=False,
+                          max_selected_bytes=MAX_SELECTED_BYTES):
     dataset = paths.dataset("BEDLAM")
     archive_path = Path(archive_path).resolve()
     archive_path.relative_to((dataset / "raw/motions").resolve())
@@ -289,7 +290,7 @@ def ingest_motion_archive(paths, archive_path, scene_limit=None, inspect_only=Fa
             archive_sha = sha256_file(archive_path)
             report.update(archive_bytes=archive_path.stat().st_size, archive_sha256=archive_sha)
             with zipfile.ZipFile(archive_path) as archive:
-                selected = member_index(archive, required)
+                selected = member_index(archive, required, max_selected_bytes)
                 report["all_archive_paths_safe"] = True
                 report["missing_resources"] = sorted(set(required) - set(selected))
                 for key, info in sorted(selected.items()):
@@ -297,7 +298,7 @@ def ingest_motion_archive(paths, archive_path, scene_limit=None, inspect_only=Fa
                         payload = archive.read(info)  # zipfile checks outer CRC on complete read.
                         summary = inspect_motion(payload, required[key])
                         target = dataset / "raw/motions/selected" / key
-                        target.resolve().relative_to(dataset.resolve())
+                        target.resolve().relative_to((dataset / "raw/motions/selected").resolve())
                         digest = hashlib.sha256(payload).hexdigest()
                         if not inspect_only:
                             target.parent.mkdir(parents=True, exist_ok=True)
