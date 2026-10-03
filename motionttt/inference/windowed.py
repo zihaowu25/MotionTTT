@@ -84,6 +84,7 @@ def slice_observations(obs: ObservationBundle, start: int, stop: int, *,
     return replace(obs, **values, clip_id=f"{obs.clip_id}::window[{start}:{stop}]",
                    T_camera_from_world=camera,
                    features=None if obs.features is None else obs.features[start:stop].detach().clone(),
+                   feature_allowed=None if obs.feature_allowed is None else obs.feature_allowed[start:stop].detach().clone(),
                    rgb_paths=tuple(obs.rgb_paths[start:stop]) if obs.rgb_paths else (),
                    metadata=metadata).validate()
 

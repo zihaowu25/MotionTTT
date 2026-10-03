@@ -12,7 +12,7 @@ from motionttt.data.manifests import read_jsonl, sha256_file, verify_disjoint_so
 
 OBSERVATION_ARRAYS = (
     "uv", "confidence", "reliable_visible", "K", "T_camera_from_world", "image_size",
-    "timestamps", "frame_ids", "frame_valid", "root_weights", "features", "joint_regressor",
+    "timestamps", "frame_ids", "frame_valid", "root_weights", "features", "joint_regressor", "feature_allowed",
 )
 LABEL_ARRAYS = ("mesh_world", "label_valid", "root_world", "root_valid",
                 "joints_world", "joint_valid")

@@ -125,6 +125,23 @@ class MaskedEvidenceCacheProperties(unittest.TestCase):
             self.assertLess(float(values["features"].max()),1.)
             self.assertEqual(values["reliability_source"].dtype.kind,"U")
 
+    def test_rgb_pixel_permission_survives_natural_missing_but_not_structural_targets(self):
+        from motionttt.observations.corruption import permitted_context, assert_feature_permission
+        evidence=self.extractor.extract(self.obs,self.allowed,seed=5)
+        closed=permitted_context(evidence,evidence.reliable_visible,"rgb_occlusion")
+        self.assertTrue(bool(closed.feature_allowed[0]))
+        self.assertGreater(int(torch.count_nonzero(closed.features[0])),0)
+        self.assertFalse(bool(closed.feature_allowed[1]))
+        self.assertEqual(int(torch.count_nonzero(closed.features[1])),0)
+        assert_feature_permission(closed,"rgb_occlusion")
+        # Removing another reliable target AFTER extraction cannot reuse its RGB.
+        reduced=evidence.reliable_visible.clone();reduced[2,0]=False
+        reclosing=permitted_context(evidence,reduced,"rgb_occlusion")
+        self.assertEqual(int(torch.count_nonzero(reclosing.features[2])),0)
+        legacy=dataclasses.replace(evidence,feature_allowed=None)
+        legacy_closed=permitted_context(legacy,legacy.reliable_visible,"rgb_occlusion")
+        self.assertEqual(int(torch.count_nonzero(legacy_closed.features[0])),0)
+
     def test_hidden_original_values_and_hidden_pixels_do_not_change_key(self):
         self.extractor.extract(self.obs,self.allowed,seed=5)
         key=self.extractor.last_cache_key

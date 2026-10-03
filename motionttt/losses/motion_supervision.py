@@ -18,17 +18,18 @@ class SupervisionConfig:
     root_weight: float = 1.0
     step_weight: float = 1.0
     joint_weight: float = 0.0
+    relative_root_weight: float = 0.0
     robust_epsilon: float = 1e-4
 
     def validate(self):
         for name in ("hidden_weight", "visible_weight", "centered_mesh_weight", "world_mesh_weight",
-                     "root_weight", "step_weight", "joint_weight"):
+                     "root_weight", "relative_root_weight", "step_weight", "joint_weight"):
             if not math.isfinite(getattr(self, name)) or getattr(self, name) < 0:
                 raise ValueError(f"{name} must be finite and nonnegative")
         if not math.isfinite(self.robust_epsilon) or self.robust_epsilon <= 0:
             raise ValueError("Robust smoothing must be finite and positive")
         mesh_weight = (self.hidden_weight + self.visible_weight) * (self.centered_mesh_weight + self.world_mesh_weight)
-        if mesh_weight + self.root_weight + self.step_weight + self.joint_weight <= 0:
+        if mesh_weight + self.root_weight + self.relative_root_weight + self.step_weight + self.joint_weight <= 0:
             raise ValueError("At least one actually weighted supervised objective is required")
         return self
 
@@ -90,7 +91,7 @@ def supervised_motion_loss(pred: MotionPrediction, labels: MotionLabels, hidden:
     zero = total * 0.0
     terms["root"], terms["step"], terms["joint"] = zero, zero, zero
     counts["root"], counts["step"], counts["joint"] = 0, 0, 0
-    if config.root_weight or config.step_weight:
+    if config.root_weight or config.relative_root_weight or config.step_weight:
         if labels.root_world is None or labels.root_valid is None:
             raise ValueError("Root/step supervision configured without explicit root labels")
         root_valid = labels.root_valid.detach() & targets.frame_valid.detach()
@@ -107,6 +108,14 @@ def supervised_motion_loss(pred: MotionPrediction, labels: MotionLabels, hidden:
         terms["root"], terms["step"] = root_loss, step_loss
         counts["root"], counts["step"] = root_count, step_count
         total = total + config.root_weight * root_loss + config.step_weight * step_loss
+        if config.relative_root_weight:
+            valid_indices=torch.nonzero(root_valid).flatten()
+            if not len(valid_indices):raise ValueError("Relative root supervision needs a valid anchor")
+            anchor=valid_indices[0]
+            residual=_clean_and_check((pred.root_world-pred.root_world[anchor])-(root_gt-root_gt[anchor]),root_valid,"Relative root trajectory")
+            relative,count=weighted_robust_mean(residual,root_valid.to(residual.dtype),epsilon=config.robust_epsilon)
+            terms["relative_root"],counts["relative_root"]=relative,count
+            total=total+config.relative_root_weight*relative
     if config.joint_weight:
         if pred.joints_world is None or labels.joints_world is None or labels.joint_valid is None:
             raise ValueError("Joint supervision requires matching predicted/labelled joint definitions")
@@ -124,6 +133,8 @@ def supervised_motion_loss(pred: MotionPrediction, labels: MotionLabels, hidden:
                 contributing += counts[f"{group}_world_mesh"]
     if config.root_weight:
         contributing += counts["root"]
+    if config.relative_root_weight:
+        contributing += counts["relative_root"]
     if config.step_weight:
         contributing += counts["step"]
     if config.joint_weight:

@@ -73,6 +73,7 @@ class ObservationBundle(TensorRecord):
     rgb_paths: tuple[str, ...] = ()
     joint_regressor: Tensor | None = None   # [J,N], fixed topology metadata
     metadata: dict | None = None
+    feature_allowed: Tensor | None = None  # [T], pixel-mask permission, distinct from point reliability
 
     def validate(self):
         if self.uv.ndim != 3 or self.uv.shape[-1] != 2:
@@ -118,6 +119,11 @@ class ObservationBundle(TensorRecord):
             if self.features.ndim != 2 or self.features.shape[0] != t:
                 raise ValueError("features must be [T,F]")
             _finite(self.features,"features")
+        if self.feature_allowed is not None:
+            _shape(self.feature_allowed,(t,),"feature_allowed"); _bool(self.feature_allowed,"feature_allowed")
+            if bool((self.feature_allowed & ~self.frame_valid).any()):raise ValueError("Image features include padding")
+            if self.features is not None and bool(torch.count_nonzero(self.features[~self.feature_allowed])):
+                raise ValueError("Blocked RGB frame retains image features")
         if self.rgb_paths and len(self.rgb_paths) != t:
             raise ValueError("rgb_paths must contain one path per frame")
         if self.joint_regressor is not None:
@@ -142,6 +148,8 @@ class PermittedContext(TensorRecord):
     features: Tensor | None = None
     joint_regressor: Tensor | None = None
 
+    feature_allowed: Tensor | None = None
+
     def validate(self):
         t,n=self.allowed.shape
         _bool(self.allowed,"allowed")
@@ -150,6 +158,12 @@ class PermittedContext(TensorRecord):
             raise ValueError("Allowed mask includes padding")
         if bool(torch.count_nonzero(self.uv[~self.allowed])) or bool(torch.count_nonzero(self.confidence[~self.allowed])):
             raise ValueError("Hidden evidence remains in context")
+        if self.feature_allowed is not None:
+            _shape(self.feature_allowed,(t,),"feature_allowed"); _bool(self.feature_allowed,"feature_allowed")
+            if bool((self.feature_allowed & (~self.frame_valid | ~self.allowed.any(-1))).any()):
+                raise ValueError("Image feature permission lacks permitted real observations")
+            if self.features is not None and bool(torch.count_nonzero(self.features[~self.feature_allowed])):
+                raise ValueError("Blocked image features remain in context")
         _finite(self.uv,"sanitized uv"); _finite(self.confidence,"sanitized confidence")
         return self
 

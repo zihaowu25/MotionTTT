@@ -25,11 +25,19 @@ def sanitize_observations(obs: ObservationBundle, allowed: Tensor, protocol="rel
     # Per-frame global features can contain any vertex. A partial permission mask
     # therefore clears the entire global feature; only the explicit 2D-only
     # ablation is allowed to retain global image features.
-    if features is not None and protocol != "released_2d_only":
+    feature_allowed = None
+    if features is not None and protocol == "rgb_occlusion" and obs.feature_allowed is not None:
+        # The trusted RGB extractor has already erased structural M/V pixels.
+        # Natural unreliable points are not an extra image occlusion. Any NEW
+        # permission removal from this bundle still invalidates the full frame.
+        newly_hidden = (obs.reliable_visible & ~allowed).any(-1)
+        feature_allowed = obs.feature_allowed.detach() & ~newly_hidden & allowed.any(-1) & obs.frame_valid
+        features[~feature_allowed] = 0
+    elif features is not None and protocol != "released_2d_only":
         features[~allowed.all(-1)] = 0
     return replace(obs, uv=uv, confidence=confidence,
                    reliable_visible=allowed.detach().clone(), features=features,
-                   rgb_paths=()).detached().validate()
+                   rgb_paths=(), feature_allowed=feature_allowed).detached().validate()
 
 def permitted_context(obs: ObservationBundle, allowed: Tensor, protocol="released_feature_frame_drop"):
     clean = sanitize_observations(obs, allowed, protocol)
@@ -39,14 +47,17 @@ def permitted_context(obs: ObservationBundle, allowed: Tensor, protocol="release
         image_size=clean.image_size, timestamps=clean.timestamps,
         frame_ids=clean.frame_ids, frame_valid=clean.frame_valid,
         root_weights=clean.root_weights, features=clean.features,
-        joint_regressor=clean.joint_regressor).detached().validate()
+        joint_regressor=clean.joint_regressor,feature_allowed=clean.feature_allowed).detached().validate()
 
 def assert_feature_permission(context: PermittedContext, protocol: str):
     context.validate()
     if protocol not in PROTOCOLS:
         raise ValueError("Unknown protocol")
     if context.features is not None and protocol != "released_2d_only":
-        if bool(torch.count_nonzero(context.features[~context.allowed.all(-1)])):
+        permitted_frames = context.allowed.all(-1)
+        if protocol == "rgb_occlusion" and context.feature_allowed is not None:
+            permitted_frames = context.feature_allowed
+        if bool(torch.count_nonzero(context.features[~permitted_frames])):
             raise ValueError("Global feature leaks hidden body/time evidence")
 
 def sample_structured_mask(available: Tensor, timestamps: Tensor, duration_seconds: float,

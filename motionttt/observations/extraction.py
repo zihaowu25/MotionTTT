@@ -120,7 +120,7 @@ class MaskedRGBExtractor:
                 "plugin_configuration":plugin_fingerprint,
                 "rectangles":[r.__dict__ for r in self.rectangles],
                 "conservative_full_frame":self.conservative_full_frame,
-                "masking_version":2,
+                "masking_version":3,
                 "local_visual_occlusion_validated":False}
 
     @staticmethod
@@ -324,8 +324,11 @@ class MaskedRGBExtractor:
                      "allowed_mask":allowed.detach().cpu(),"seed":int(seed)}
         evidence=self._extract_evidence(rgb,obs,allowed,calibration,int(seed))
         device=obs.uv.device
+        feature_allowed = allowed.any(-1) & obs.frame_valid & ~affected.to(device)
+        safe_features = None if evidence.features is None else torch.where(
+            feature_allowed[:,None],evidence.features.to(device),torch.zeros_like(evidence.features.to(device)))
         candidate=replace(obs,uv=evidence.uv.to(device),confidence=evidence.confidence.to(device),
-                          features=None if evidence.features is None else evidence.features.to(device),
+                          features=safe_features,feature_allowed=feature_allowed if safe_features is not None else None,
                           reliable_visible=evidence.reliable_visible.to(device) & allowed & obs.frame_valid[:,None],
                           rgb_paths=(),metadata={**(obs.metadata or {}),"reliability_source":evidence.reliability_source,
                                                 "extraction_protocol":"conservative_full_frame_rgb",
