@@ -69,7 +69,7 @@ def main():
  # Final-step checkpoint is fixed in advance, no test-label checkpoint selection.
  for split in ['validation','test']:
   wait_free();stage('evaluate_'+split,workers('scripts/evaluate_recovery.py',['--config',str(meta_config),'--checkpoint',str(OUT/'meta8_geometry_v2/checkpoint.pt'),'--warmup',str(OUT/'warmup8/checkpoint.pt'),'--split',split]))
- stage('paired_summary',[(['scripts/summarize_recovery.py','--run-root',str(OUT),'--wandb'],env)])
+ stage('paired_summary',[(['scripts/summarize_recovery.py','--run-root',str(OUT),'--meta-checkpoint',str(OUT/'meta8_geometry_v2/checkpoint.pt'),'--wandb'],env)])
  stage('visual_exports',[(['scripts/visualize_recovery.py'],env)])
  js(OUT/'status.json',{'stage':'metrics_complete_pending_visual_review','running':False,'training_started':True,'training_complete':True,'formal_benchmark':False,'method_benefit_claimed':False})
 if __name__=='__main__':
