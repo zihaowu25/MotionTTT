@@ -75,8 +75,9 @@ def worker(rank,workers,limit):
      def predict(w,query=False):
       if name=='visible_state':return state_prediction(qbase if query else base,w['delta'],ep.query_task if query else ep.final_task,model.config.pose_bound)
       return model(ep.query_task if query else ep.final_task,W=w)
-     trace=[];gcos=None;failure=None;torch.cuda.synchronize();t0=time.perf_counter();prev=base
+     trace=[];gcos=None;failure=None;torch.cuda.synchronize();t0=time.perf_counter();prev=base;update_seconds=0.
      for step in range(1,steps+1):
+      torch.cuda.synchronize();direction_start=time.perf_counter()
       if name.startswith('visible_'):
        loss,terms=common_loss(predict(W,True),qbase,ep,rec);g=weight_grads(loss,W)
       else:
@@ -86,14 +87,16 @@ def worker(rank,workers,limit):
         extra=pseudo_loss(model,ep,W,target,masks);gx=weight_grads(extra,W);factor=(weight_norm(gself)/weight_norm(gx).clamp_min(1e-20)).detach();g={k:gself[k]+gx[k]*factor for k in W};terms['pose_target']=extra
        elif name=='GT_H3D':
         extra=d.oracle_loss(predict(W),gt,regions['erased']);gx=weight_grads(extra,W);factor=(weight_norm(gself)/weight_norm(gx).clamp_min(1e-20)).detach();g={k:gx[k]*factor for k in W};terms['GT_hidden_diagnostic']=extra
+      torch.cuda.synchronize();direction_seconds=time.perf_counter()-direction_start
       if step==1:
        gh=weight_grads(d.oracle_loss(predict(W),gt,regions['erased']),W);gcos=None if float(weight_norm(g)*weight_norm(gh))<1e-20 else float(sum((g[k]*gh[k]).sum() for k in W)/(weight_norm(g)*weight_norm(gh)))
+      torch.cuda.synchronize();budget_start=time.perf_counter()
       if name=='current_lr1':
        gn=weight_norm(g);scale=(1/gn.clamp_min(1e-12)).clamp(max=1);W={k:(W[k]-scale*g[k]).detach().requires_grad_(True) for k in W};update={'step_scale':float(scale),'gradient_norm':float(gn)}
       else:W,update=budget_step(W,g,lambda w:predict(w),prev,base,budget_mm/1000,steps)
       with torch.no_grad():
-       pred=predict(W).detached();query=predict(W,True).detached();check=score_check(query,ep.targets,ep.V,rec,ep.A);visible=score_check(pred,ep.targets,ep.O,rec,ep.O);post_loss=float(common_loss(query,qbase,ep,rec)[0]) if name.startswith('visible_') else float(recovery_loss(model,ep,W,W0,rec));mm=d.metrics(pred,gt,regions,base);trace.append({'step':step,'loss_before':float(loss),'self_loss_after':post_loss,'visible_score':visible if math.isfinite(visible) else None,'terms':{k:float(v) for k,v in terms.items()},'check_score':check if math.isfinite(check) else None,'rms_change_mm':float(rms_change(pred,base)*1000),'max_root_change_mm':mm['max_root_change_mm'],**update,'metrics':mm,'deformation':geometry_change(pred,base,edges,ep.targets.timestamps)});prev=pred
-     torch.cuda.synchronize();seconds=time.perf_counter()-t0;key=f'{name}_{steps}steps_{budget_mm:g}mm';record['variants'][key]={'method':name,'steps':steps,'budget_mm':budget_mm,'oracle_uses_3d_labels':name.startswith('GT_'),'initial_cosine_erased_3d':gcos,'trace':trace,'seconds':seconds,'final_metrics':trace[-1]['metrics']};np.savez_compressed(dest/(key+'.npz'),centered_mesh=pred.centered_mesh.cpu().numpy(),root_world=pred.root_world.cpu().numpy())
+       pred=predict(W).detached();torch.cuda.synchronize();update_seconds+=direction_seconds+time.perf_counter()-budget_start;query=predict(W,True).detached();check=score_check(query,ep.targets,ep.V,rec,ep.A);visible=score_check(pred,ep.targets,ep.O,rec,ep.O);post_loss=float(common_loss(query,qbase,ep,rec)[0]) if name.startswith('visible_') else float(recovery_loss(model,ep,W,W0,rec));mm=d.metrics(pred,gt,regions,base);trace.append({'step':step,'loss_before':float(loss),'self_loss_after':post_loss,'visible_score':visible if math.isfinite(visible) else None,'terms':{k:float(v) for k,v in terms.items()},'check_score':check if math.isfinite(check) else None,'rms_change_mm':float(rms_change(pred,base)*1000),'max_root_change_mm':mm['max_root_change_mm'],**update,'metrics':mm,'deformation':geometry_change(pred,base,edges,ep.targets.timestamps)});prev=pred
+     torch.cuda.synchronize();seconds=time.perf_counter()-t0;key=f'{name}_{steps}steps_{budget_mm:g}mm';record['variants'][key]={'method':name,'steps':steps,'budget_mm':budget_mm,'oracle_uses_3d_labels':name.startswith('GT_'),'initial_cosine_erased_3d':gcos,'trace':trace,'seconds_including_diagnostics':seconds,'update_seconds':update_seconds,'seconds':seconds,'final_metrics':trace[-1]['metrics']};np.savez_compressed(dest/(key+'.npz'),centered_mesh=pred.centered_mesh.cpu().numpy(),root_world=pred.root_world.cpu().numpy())
   record['seconds']=time.perf_counter()-started;record['peak_gpu_memory_gib']=torch.cuda.max_memory_allocated()/2**30;record['status']='complete';d.write(dest/'diagnostics.json',record);print(json.dumps({'case':job['id'],'seconds':record['seconds'],'variants':len(record['variants'])}),flush=True)
   assert all(torch.equal(v,original[k]) for k,v in model.named_parameters()),'Checkpoint model changed'
  d.write(OUT/f'evaluation_worker_{rank}_status.json',{'completed':True,'jobs':len(jobs),'checkpoint_unchanged':sha256_file(d.CKPT)==p['checkpoint_sha256']})

@@ -13,7 +13,7 @@ def paired(records,name,region='erased',predicate=lambda r:True):
   if not predicate(r):continue
   v=r['variants'][name];base=r['base_metrics'][region+'_pve_mm'];final=v['final_metrics'][region+'_pve_mm']
   if base is None or final is None:continue
-  gain=base-final;groups.setdefault(r['source_group'],[]).append(gain);values.append(gain);changes.append(v['trace'][-1]['rms_change_mm']);dur.append(v['seconds']);visible.append(r['base_metrics']['O_pve_mm']-v['final_metrics']['O_pve_mm'])
+  gain=base-final;groups.setdefault(r['source_group'],[]).append(gain);values.append(gain);changes.append(v['trace'][-1]['rms_change_mm']);dur.append(v['update_seconds']);visible.append(r['base_metrics']['O_pve_mm']-v['final_metrics']['O_pve_mm'])
   if v['initial_cosine_erased_3d'] is not None:cos.append(v['initial_cosine_erased_3d'])
  a=np.array([np.mean(v) for v in groups.values()]);rng=np.random.default_rng(20261004);ci=np.quantile(a[rng.integers(len(a),size=(10000,len(a)))].mean(1),[.025,.975]).tolist() if len(a) else None
  return {'conditions':len(values),'sources':len(a),'mean_gain_mm':float(a.mean()) if len(a) else None,'source_bootstrap_95_ci_mm':ci,'positive':sum(v>0 for v in values),'negative':sum(v<0 for v in values),'median_actual_rms_change_mm':float(np.median(changes)) if changes else None,'median_update_seconds':float(np.median(dur)) if dur else None,'median_initial_gradient_cosine':float(np.median(cos)) if cos else None,'negative_initial_gradient_cosines':sum(c<0 for c in cos),'mean_visible_gain_mm':float(np.mean(visible)) if visible else None}
