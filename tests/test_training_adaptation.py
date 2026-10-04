@@ -63,6 +63,27 @@ class IntegrationProperties(unittest.TestCase):
             self.assertIsNotNone(grad);self.assertTrue(torch.isfinite(grad).all());self.assertGreater(float(grad.abs().sum()),0)
         self.assertGreater(float(self.model.encoder.input_layer.weight.grad.abs().sum()),0)
 
+    def test_invalid_support_projection_uses_static_outer_with_finite_gradients(self):
+        support=self.ep.support[0]
+        root0=support.task.proposal.root0.clone();root0[2]=-1e10
+        proposal=dataclasses.replace(support.task.proposal,root0=root0)
+        task=dataclasses.replace(support.task,proposal=proposal)
+        episode=dataclasses.replace(self.ep,support=[dataclasses.replace(support,task=task)])
+        loss,stats=meta_objective(episode,self.model,TrainingConfig(inner_steps=3))
+        static,_=warmup_objective(episode,self.model)
+        torch.testing.assert_close(loss,static,atol=0,rtol=0)
+        self.assertEqual(stats['inner/fallback'],1)
+        self.assertEqual(stats['inner/completed_steps'],0)
+        loss.backward()
+        self.assertTrue(all(torch.isfinite(p.grad).all() for p in self.model.parameters() if p.grad is not None))
+        self.assertGreater(float(self.model.encoder.input_layer.weight.grad.abs().sum()),0)
+
+    def test_unrelated_meta_errors_remain_fatal(self):
+        from unittest.mock import patch
+        with patch('motionttt.training.loops.self_supervised_loss',side_effect=ValueError('Wrong camera contract')):
+            with self.assertRaisesRegex(ValueError,'Wrong camera contract'):
+                meta_objective(self.ep,self.model)
+
     def test_fallback_reset_and_parameter_flags(self):
         before={n:p.detach().clone() for n,p in self.model.named_parameters()}
         base=static_prediction(self.model,self.ep.final_task)

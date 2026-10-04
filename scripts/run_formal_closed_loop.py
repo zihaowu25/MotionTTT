@@ -58,7 +58,7 @@ def main():
  wait_free();stage('banks',workers('scripts/prepare_recovery_bank.py',['--config',str(meta_config)]));stage('bank_index',[(['scripts/prepare_recovery_bank.py','--config',str(meta_config),'--index-only'],env)])
  bank=ROOT/'assets/preparation/formal_recovery_v1/episode_bank.json'
  for kind,steps,config in [('warmup',a.warmup_steps,warm_config),('meta',a.meta_steps,meta_config)]:
-  wait_free();out=OUT/(kind+'8');jobs=[]
+  wait_free();out=OUT/('warmup8' if kind=='warmup' else 'meta8_geometry_v2');jobs=[]
   for rank,g in enumerate(gpus):
    worker=dict(env,CUDA_VISIBLE_DEVICES=g,RANK=str(rank),WORLD_SIZE=str(world),LOCAL_RANK='0',MASTER_ADDR='127.0.0.1',MASTER_PORT='29841',OMP_NUM_THREADS='2',MKL_NUM_THREADS='2')
    cmd=['scripts/train_recovery_module.py','--stage',kind,'--config',str(config),'--manifest',str(manifest),'--bank-index',str(bank),'--steps',str(steps),'--output-dir',str(out),'--run-scope','project_research_formal_v1','--shuffle-episodes']
@@ -68,7 +68,7 @@ def main():
   stage(kind,jobs)
  # Final-step checkpoint is fixed in advance, no test-label checkpoint selection.
  for split in ['validation','test']:
-  wait_free();stage('evaluate_'+split,workers('scripts/evaluate_recovery.py',['--config',str(meta_config),'--checkpoint',str(OUT/'meta8/checkpoint.pt'),'--warmup',str(OUT/'warmup8/checkpoint.pt'),'--split',split]))
+  wait_free();stage('evaluate_'+split,workers('scripts/evaluate_recovery.py',['--config',str(meta_config),'--checkpoint',str(OUT/'meta8_geometry_v2/checkpoint.pt'),'--warmup',str(OUT/'warmup8/checkpoint.pt'),'--split',split]))
  stage('paired_summary',[(['scripts/summarize_recovery.py','--run-root',str(OUT),'--wandb'],env)])
  stage('visual_exports',[(['scripts/visualize_recovery.py'],env)])
  js(OUT/'status.json',{'stage':'metrics_complete_pending_visual_review','running':False,'training_started':True,'training_complete':True,'formal_benchmark':False,'method_benefit_claimed':False})
