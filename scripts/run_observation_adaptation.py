@@ -37,6 +37,8 @@ def calibrate():
  d.write(OUT/'teacher_thresholds.json',thresholds);print(thresholds)
 
 def audit_gate():
+ binding=json.loads((OUT/'execution_binding.json').read_text())
+ for relative,digest in binding['source_files'].items():assert sha256_file(ROOT/relative)==digest,('Source changed after binding',relative)
  p=OUT/'visual_audit/review.json'
  if not p.exists():raise ValueError('Actual E0 visual approval missing')
  review=json.loads(p.read_text());assert review['approved'] is True and review['plan_sha256']==sha256_file(OUT/'preparation_plan.json')
