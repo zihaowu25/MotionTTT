@@ -41,13 +41,20 @@ def audit_gate():
  if not p.exists():raise ValueError('Actual E0 visual approval missing')
  review=json.loads(p.read_text());assert review['approved'] is True and review['plan_sha256']==sha256_file(OUT/'preparation_plan.json')
  rows=json.loads((OUT/'episode_index.json').read_text());assert set(review['conditions'])=={r['job']['id'] for r in rows}
+ assert len(review['sheets'])==len(rows) and {s['condition_id'] for s in review['sheets']}=={r['job']['id'] for r in rows}
  for s in review['sheets']:assert sha256_file(s['sheet_path'])==s['sheet_sha256']
+ for r in rows:
+  assert sha256_file(r['path'])==r['sha256']
+  meta=r['metadata']
+  for name in ('deployment','check'):assert sha256_file(meta[name+'_mask_path'])==meta[name+'_mask_file_sha256']
+  for s in meta['support']:assert sha256_file(s['mask_path'])==s['mask_file_sha256']
+  assert sha256_file(r['teacher_path'])==r['teacher_sha256']
  return review
 
 def worker(rank,workers,limit):
  audit_gate();torch.set_num_threads(2);torch.manual_seed(20261004);cfg=json.loads(d.CONFIG.read_text());p=json.loads((OUT/'preparation_plan.json').read_text());assert sha256_file(d.CKPT)==p['checkpoint_sha256'];model=model_from_config(cfg,ProjectPaths.load(),torch.device('cuda'));load_checkpoint(d.CKPT,model);model.eval()
  for param in model.parameters():param.requires_grad_(False)
- original={k:v.detach().clone() for k,v in model.named_parameters()};rec=RecoveryLossConfig(**cfg['recovery_loss']);rows=json.loads((OUT/'episode_index.json').read_text());threshold=json.loads((OUT/'teacher_thresholds.json').read_text());jobs=rows[rank::workers];jobs=jobs if limit is None else jobs[:limit]
+ original={k:v.detach().clone() for k,v in model.named_parameters()};rec=RecoveryLossConfig(**cfg['recovery_loss']);rows=json.loads((OUT/'episode_index.json').read_text());threshold=json.loads((OUT/'teacher_thresholds.json').read_text());assert threshold['index_sha256']==sha256_file(OUT/'episode_index.json');jobs=rows[rank::workers];jobs=jobs if limit is None else jobs[:limit]
  for r in jobs:
   job=r['job'];dest=OUT/'cases'/job['id'];dest.mkdir(parents=True,exist_ok=True)
   if (dest/'diagnostics.json').exists():continue
