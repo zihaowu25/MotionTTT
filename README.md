@@ -13,7 +13,7 @@ The frozen external reconstruction backbone supplies a motion proposal. A projec
 - Test adaptation, independent checks, fallback, numerical motion export and paired evaluation.
 - External backbone and RGB frontend adapters with explicit resource/protocol checks.
 
-The mathematical debug pipeline and released-feature frozen backbone have run on vt3. Real RGB adaptation and formal benchmark improvements are not established. Check current evidence and remaining data/resource requirements in [implementation and debug](skills/implementation_debug.md).
+The mathematical debug pipeline and released-feature frozen backbone have run on vt3. Real RGB adaptation and formal benchmark improvements are not established. Check current evidence and remaining data/resource requirements in [implementation and debug](skills/debug/013_20261004_implementation_debug.md).
 
 ## Layout
 
@@ -39,4 +39,4 @@ assets/environments/pilot/bin/python scripts/debug_implementation.py \
 assets/environments/pilot/bin/python scripts/check_model_runtime.py
 ```
 
-The first command uses small mathematical fixtures and a fixed short optimizer budget. The second selects one idle GPU and verifies full meta gradients at T=120, N=595, width=256. These commands test implementation and resource usage; they do not measure real human reconstruction quality. See [the plan](skills/implementation_plan.md) for training and inference protocols.
+The first command uses small mathematical fixtures and a fixed short optimizer budget. The second selects one idle GPU and verifies full meta gradients at T=120, N=595, width=256. These commands test implementation and resource usage; they do not measure real human reconstruction quality. See [the plan](skills/plan/001_20261004_implementation_plan.md) for training and inference protocols.
