@@ -58,3 +58,15 @@ def budget_step(W,g,predict,previous,initial,budget_m,steps):
             scale*=min(.8,target/max(step,1e-12),budget_m/max(total,1e-12))
         else:candidate={k:W[k] for k in W};scale=0.
     return {k:v.detach().requires_grad_(True) for k,v in candidate.items()},{'step_scale':scale,'gradient_norm':float(gn)}
+
+
+def geometry_change(pred,base,edges,timestamps):
+    i,j=edges[:,0],edges[:,1]
+    before=torch.linalg.vector_norm(base.centered_mesh[:,i]-base.centered_mesh[:,j],dim=-1)
+    after=torch.linalg.vector_norm(pred.centered_mesh[:,i]-pred.centered_mesh[:,j],dim=-1)
+    strain=(after-before).abs()/before.clamp_min(.005)
+    delta=pred.centered_mesh-base.centered_mesh
+    dt=(timestamps[1:]-timestamps[:-1]).to(delta.dtype)
+    velocity=(delta[1:]-delta[:-1])/dt[:,None,None]
+    acc=(velocity[1:]-velocity[:-1])/((dt[1:]+dt[:-1])/2)[:,None,None]
+    return {'p95_local_edge_relative_change':float(torch.quantile(strain,.95)),'max_local_edge_relative_change':float(strain.max()),'mean_residual_acceleration_mm_s2':float(torch.linalg.vector_norm(acc,dim=-1).mean()*1000)}
