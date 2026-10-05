@@ -5,6 +5,7 @@ import numpy as np
 import torch
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT),str(ROOT/'scripts')]
 from prepare_paper_ttt import OUT,write,gate
+from paper_unavailable import unavailable
 from motionttt.runtime import sha256_file
 from motionttt.paths import ProjectPaths
 from motionttt.workflow import provider_from_config
@@ -59,10 +60,10 @@ def train(mode,seed,smoke=False):
   elif mode=='B1':params=[static]
   else:raise ValueError(mode)
   opt=torch.optim.Adam(params,lr=cfg['outer_lr']);rows=[r for r in json.loads((OUT/'episode_index.json').read_text()) if r['job']['split']=='train']
-  failures=[r for r in rows if r['status'] not in ('ready','fallback')];assert not failures,'Resolve training input failures, do not drop them'
+  failures=[r for r in rows if r['status'] not in ('ready','fallback') and not unavailable(r)];assert not failures,'Resolve training input failures, do not drop them'
   if not smoke:
    status=json.loads((OUT/'preparation_status.json').read_text());assert status['completed']==status['requested'];review=json.loads((OUT/'visual_audit/review.json').read_text());assert review['approved'] and review['actual_image_inspection'];assert review['index_sha256']==sha256_file(OUT/'episode_index.json');assert review['plan_sha256']==cfg['plan_sha256'];assert all(sha256_file(s['path'])==s['sha256'] for s in review['sheets'])
-  assert rows;labels=json.loads((OUT/'offline_labels.json').read_text());count=1 if smoke else cfg['steps'];order=sample_order(rows,seed,cfg['steps']);order_sha=hashlib.sha256(json.dumps(order).encode()).hexdigest();bank_sha={r['job']['id']:r['bank_sha256'] for r in rows};trace=[];begin=0
+  assert rows;labels=json.loads((OUT/'offline_labels.json').read_text());count=1 if smoke else cfg['steps'];order=sample_order(rows,seed,cfg['steps']);order_sha=hashlib.sha256(json.dumps(order).encode()).hexdigest();bank_sha={r['job']['id']:r.get('bank_sha256') for r in rows};trace=[];begin=0
   latest=directory/'resume.pt'
   if latest.exists() and not smoke:
    assert sha256_file(latest)==json.loads(latest.with_suffix('.json').read_text())['sha256'];ck=torch.load(latest,map_location='cuda',weights_only=True);assert ck['config']==cfg and ck['bank_sha256']==bank_sha and ck['order_sha256']==order_sha
@@ -73,23 +74,27 @@ def train(mode,seed,smoke=False):
    except Exception as exc:
     write(directory/'wandb_failure.json',{'exception_type':type(exc).__name__,'local_logging':True});logger=ExperimentLogger(directory,cfg,mode='offline',project='MotionTTT',entity='zihao-wu',run_id=f'paper-ttt-v2-{mode}-{seed}')
   for step in range(begin,count):
-   row=rows[order[step]];ep,cache=load_inputs(row);gt,mask=offline_targets(row,ep,labels)
-   reason=None;inner_trace=[];opt.zero_grad(set_to_none=True)
-   if not mask.any():reason='No independently labeled deployment-hidden points'
-   if mode=='M1' and reason is None:
-    try:fast,inner_trace=adapt(a,cache,ep,meta=True,chunk_size=cfg['chunk_size'])
-    except InvalidObservationGeometry as exc:reason=str(exc)
-   elif mode=='B1':fast=static
-   if reason is not None:
-    # Keep the presentation in the registered sampling order. In particular,
-    # Adam must not apply momentum to a meta basis when no legal update exists.
-    fast=a.initial_weight() if mode=='M1' else static
-    prediction,_=a.generate(cache['final'],fast.detach());loss=(torch.sqrt((prediction.centered_mesh-gt).square().sum(-1)+1e-6)-.001)[mask].mean() if mask.any() else None;norm=0.;updated=False
+   row=rows[order[step]]
+   if unavailable(row):
+    ep=cache=gt=mask=prediction=None;loss=None;fast=a.initial_weight();reason='Unavailable frontend: '+row['reason'];inner_trace=[];norm=0.;updated=False;opt.zero_grad(set_to_none=True)
    else:
-    prediction=final_training_prediction(a,cache['final'],fast);loss=(torch.sqrt((prediction.centered_mesh-gt).square().sum(-1)+1e-6)-.001)[mask].mean();loss.backward()
-    if any(p.grad is None or not torch.isfinite(p.grad).all() for p in params):raise FloatingPointError('Missing/nonfinite outer gradient')
-    norm=float(torch.nn.utils.clip_grad_norm_(params,cfg['clip_gradient']));opt.step();updated=True
-    if any(not torch.isfinite(p).all() for p in params):raise FloatingPointError('Nonfinite trained parameter')
+    ep,cache=load_inputs(row);gt,mask=offline_targets(row,ep,labels)
+    reason=None;inner_trace=[];opt.zero_grad(set_to_none=True)
+    if not mask.any():reason='No independently labeled deployment-hidden points'
+    if mode=='M1' and reason is None:
+     try:fast,inner_trace=adapt(a,cache,ep,meta=True,chunk_size=cfg['chunk_size'])
+     except InvalidObservationGeometry as exc:reason=str(exc)
+    elif mode=='B1':fast=static
+    if reason is not None:
+     # Keep the presentation in the registered sampling order. In particular,
+     # Adam must not apply momentum to a meta basis when no legal update exists.
+     fast=a.initial_weight() if mode=='M1' else static
+     prediction,_=a.generate(cache['final'],fast.detach());loss=(torch.sqrt((prediction.centered_mesh-gt).square().sum(-1)+1e-6)-.001)[mask].mean() if mask.any() else None;norm=0.;updated=False
+    else:
+     prediction=final_training_prediction(a,cache['final'],fast);loss=(torch.sqrt((prediction.centered_mesh-gt).square().sum(-1)+1e-6)-.001)[mask].mean();loss.backward()
+     if any(p.grad is None or not torch.isfinite(p.grad).all() for p in params):raise FloatingPointError('Missing/nonfinite outer gradient')
+     norm=float(torch.nn.utils.clip_grad_norm_(params,cfg['clip_gradient']));opt.step();updated=True
+     if any(not torch.isfinite(p).all() for p in params):raise FloatingPointError('Nonfinite trained parameter')
    record={'step':step+1,'condition_id':row['job']['id'],'loss_m':float(loss.detach()) if loss is not None else None,'outer_gradient_norm':norm,'outer_updated':updated,'retained_no_update_reason':reason,'fast_weight_norm':float(fast.detach().norm()),'basis_relative_change':float((a.basis.detach()-initial).norm()/initial.norm()),'seconds':time.perf_counter()-start,'inner':inner_trace};trace.append(record)
    if logger:logger.log({k:v for k,v in record.items() if k not in ('condition_id','inner','retained_no_update_reason') and v is not None},step+1)
    if smoke or (step+1)%8==0:print(mode,seed,record['step'],record['loss_m'],round(record['seconds'],1),flush=True)

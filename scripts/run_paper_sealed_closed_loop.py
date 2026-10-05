@@ -21,7 +21,7 @@ def run(p):
  p.command('sealed_full_body_GT',['scripts/prepare_paper_body_labels.py','--dataset','sealed','--rank','0','--workers','1'],0)
  # Extend the still-running main preparation on these now-free GPUs. No
  # recurring task is created; each tail worker exits after its finite queue.
- parent_plan=json.loads((sealed.PARENT/'preparation_plan.json').read_text());write(sealed.PARENT/'boost_assignments.json',{'job_ids':[j['id'] for j in reversed(parent_plan['jobs']) if not(sealed.PARENT/'inputs'/j['id']).exists()],'preparation_plan_sha256':sha256_file(sealed.PARENT/'preparation_plan.json'),'purpose':'finite two-GPU queue extension; job seeds and physical input semantics unchanged'})
+ parent_plan=json.loads((sealed.PARENT/'preparation_plan.json').read_text());write(sealed.PARENT/'boost_assignments.json',{'job_ids':[j['id'] for j in reversed(parent_plan['jobs']) if not(sealed.PARENT/'inputs'/j['id']/'receipt.json').exists()],'preparation_plan_sha256':sha256_file(sealed.PARENT/'preparation_plan.json'),'purpose':'finite two-GPU queue extension; job seeds and physical input semantics unchanged'})
  for rank in range(2):
   job=p.launch(f'boost_main_{rank}',['scripts/run_paper_preparation_boost.py','--rank',str(rank)],rank)
   (sealed.PARENT/'logs'/f'prepare_boost_{rank}.pid').write_text(str(job[1].pid))

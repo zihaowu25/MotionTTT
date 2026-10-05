@@ -23,7 +23,7 @@ for record in records:
 results={}
 for key,groups in summary.items():
  values=np.array([np.mean(x) for _,x in sorted(groups.items())]);rng=np.random.default_rng(20261005);ci=np.quantile(rng.choice(values,(10000,len(values))).mean(1),[.025,.975]);results[key]={'gain_mm':float(values.mean()),'bootstrap95':ci.tolist(),'sources':len(values),'condition_counts':counts[key],'gradient_cosine_3D_source_mean':float(np.mean([np.mean(v) for v in alignment.get(key,{}).values()])) if key in alignment else None}
-write(DEST/'summary.json',{'development_only':True,'formal_ranking':False,'cases':len(records),'input_index_sha256':sha256_file(OUT/'episode_index.json'),'results':results,'counts_including_all_NA':counts,'known_missing_protocol_items':['same/opposite support physical frontend banks','fixed duration vs matched duration frontend banks','historical auxiliary C frontend banks','real data, estimated camera, long videos, second backbone']})
+write(DEST/'summary.json',{'development_only':True,'formal_ranking':False,'cases':len(records),'unavailable_conditions':sum(r.get('input_unavailable',False) for r in records),'input_index_sha256':sha256_file(OUT/'episode_index.json'),'results':results,'counts_including_all_NA':counts,'known_missing_protocol_items':['same/opposite support physical frontend banks','fixed duration vs matched duration frontend banks','historical auxiliary C frontend banks','real data, estimated camera, long videos, second backbone']})
 fig,axes=plt.subplots(1,2,figsize=(13,4.5))
 for mode,color in [('full2d','#b43c3c'),('translation','#3182bd'),('similarity','#269456')]:
  xs=[];ys=[]

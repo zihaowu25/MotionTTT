@@ -4,6 +4,7 @@ import sys,json,argparse,time,fcntl,traceback
 import torch
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT),str(ROOT/'scripts')]
 from prepare_paper_ttt import OUT,gate,write
+from paper_unavailable import unavailable,seal_na
 from motionttt.runtime import sha256_file
 from motionttt.paths import ProjectPaths
 from motionttt.workflow import provider_from_config
@@ -24,8 +25,9 @@ def inference(rank,workers,trained=True,limit=None):
    for seed in [11,29,47]:
     f=OUT/'training'/f'{method}_seed_{seed}'/'step_1024.pt';assert sha256_file(f)==json.loads(f.with_suffix('.json').read_text())['sha256'];ck=torch.load(f,map_location='cuda',weights_only=True);assert ck['step']==1024;weights[f'{method}_{seed}']=ck
  for row in rows:
-  if row['status']=='input_failure':raise RuntimeError('Input failure needs a retained frozen output or explicit NA policy')
   dest=OUT/'predictions'/row['job']['id'];dest.mkdir(parents=True,exist_ok=True)
+  if unavailable(row):
+   write(dest/'receipt.json',seal_na(row,set(VARIANTS)|set(weights)));print('retained unavailable prediction',row['job']['id'],flush=True);continue
   with (dest/'prediction.lock').open('a+') as lock:
    fcntl.flock(lock,fcntl.LOCK_EX)
    receipt_path=dest/'receipt.json';receipt=json.loads(receipt_path.read_text()) if receipt_path.exists() else {'labels_read':False,'bank_sha256':row['bank_sha256'],'variants':{}}

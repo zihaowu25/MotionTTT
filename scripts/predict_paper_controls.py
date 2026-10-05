@@ -4,6 +4,7 @@ import sys,json,argparse,time
 import torch
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT),str(ROOT/'scripts')]
 from prepare_paper_ttt import OUT,gate,write
+from paper_unavailable import unavailable,seal_na
 from motionttt.runtime import sha256_file
 from motionttt.workflow import provider_from_config
 from motionttt.paths import ProjectPaths
@@ -16,8 +17,10 @@ def run(rank,workers):
  gate();cfg=json.loads((OUT/'frontend_provider_config.json').read_text());controls=json.loads((OUT/'controls/config.json').read_text());assert controls['selection_split']=='train';torch.set_num_threads(2);torch.serialization.add_safe_globals([torch.torch_version.TorchVersion]);a=DiffusionAdapter(provider_from_config(cfg,ProjectPaths.load(),torch.device('cuda')));torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False
  rows=[r for r in json.loads((OUT/'episode_index.json').read_text()) if r['job']['split']!='train'][rank::workers]
  for row in rows:
-  dest=OUT/'predictions'/row['job']['id'];path=dest/'receipt.json';receipt=json.loads(path.read_text());assert receipt['complete'] and receipt['labels_read'] is False;ep,cc=load_inputs(row)
+  dest=OUT/'predictions'/row['job']['id'];path=dest/'receipt.json';receipt=json.loads(path.read_text());assert receipt['complete'] and receipt['labels_read'] is False
   names=['O1','O2_time_budget','T2_legacy_lr','T3_legacy_lr']
+  if unavailable(row):receipt['variants'].update(seal_na(row,names)['variants']);write(path,receipt);continue
+  ep,cc=load_inputs(row)
   for name in names:
    if name in receipt['variants']:assert sha256_file(dest/(name+'.npz'))==receipt['variants'][name]['sha256'];continue
    if name=='O1':p,meta=optimize_condition(a,cc,ep,steps=controls['O1_steps'],lr=controls['O1_lr'])

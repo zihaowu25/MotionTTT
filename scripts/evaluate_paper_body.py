@@ -5,6 +5,7 @@ import numpy as np
 import torch
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT),str(ROOT/'scripts')]
 from prepare_paper_ttt import OUT,write
+from paper_unavailable import unavailable,na_metrics
 from motionttt.runtime import sha256_file
 from motionttt.data.episode_bank import load_episode_bank
 from motionttt.data.clip_dataset import load_motion_labels,load_observation_bundle
@@ -13,6 +14,8 @@ from motionttt.observations.raster_occlusion import load_mask,points_in_raster
 
 rows=[r for r in json.loads((OUT/'episode_index.json').read_text()) if r['job']['split']!='train'];labels=json.loads((OUT/'offline_labels.json').read_text());records=[]
 for r in rows:
+ if unavailable(r):
+  receipt=json.loads((OUT/'predictions'/r['job']['id']/'receipt.json').read_text());assert receipt['input_unavailable'];records.append({'id':r['job']['id'],'source_group':r['job']['source_group'],'input_unavailable':True,'reason':r['reason'],'metrics':na_metrics(receipt['variants'],body=True)});continue
  ep,_=load_episode_bank(r['bank']);label=labels[r['job']['row']['candidate_id']];lab=load_motion_labels(label['labels'],ep.targets.frame_ids);obs=load_observation_bundle(label['observations']);gtroot=lab.root_world.numpy();full_path=Path(label['labels']).parent.parent/'full_labels'/Path(label['labels']).name
  assert sha256_file(full_path)==json.loads(full_path.with_suffix('.json').read_text())['sha256']
  with np.load(full_path,allow_pickle=False) as z:gtfull=z['vertices_world'];assert np.array_equal(z['frame_ids'],ep.targets.frame_ids.numpy())

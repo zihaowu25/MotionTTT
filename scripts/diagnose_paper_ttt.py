@@ -9,6 +9,7 @@ import numpy as np
 import torch
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT),str(ROOT/'scripts')]
 from prepare_paper_ttt import OUT,write,gate
+from paper_unavailable import unavailable
 from motionttt.runtime import sha256_file
 from motionttt.paths import ProjectPaths
 from motionttt.workflow import provider_from_config
@@ -30,7 +31,7 @@ def selection(split):
  rows=json.loads((OUT/'episode_index.json').read_text());groups={}
  for r in rows:
   if (r['job']['split']=='train') != (split=='train'):continue
-  if r['status']=='input_failure':raise RuntimeError('Retain and resolve input failure before diagnostics')
+  if r['status']=='input_failure':assert unavailable(r)
   key=(r['job']['source_group'],) if split=='train' else (r['job']['source_group'],r['job']['part'])
   groups.setdefault(key,[]).append(r)
  return [min(v,key=lambda r:hashlib.sha256(r['job']['id'].encode()).hexdigest()) for _,v in sorted(groups.items())]
@@ -60,7 +61,13 @@ def gradient(a,cache,ep,mode='similarity',variant='primary_rank96'):
 def calibrate():
  gate();a=adapter();records=[]
  for row in selection('train'):
-  ep,cache=load_inputs(row);entry={'condition_id':row['job']['id'],'source_group':row['job']['source_group'],'gradients':{}}
+  entry={'condition_id':row['job']['id'],'source_group':row['job']['source_group'],'gradients':{}}
+  if unavailable(row):
+   entry['input_unavailable']=True
+   for variant in VARIANTS:
+    for mode in (['full2d','translation','similarity'] if variant=='primary_rank96' else ['similarity']):entry['gradients'][variant+':'+mode]={'norm':None,'status':'unavailable','reason':row['reason']}
+   records.append(entry);write(DEST/'calibration_progress.json',records);continue
+  ep,cache=load_inputs(row)
   for variant in VARIANTS:
    episode=configure(a,ep,variant)
    for mode in (['full2d','translation','similarity'] if variant=='primary_rank96' else ['similarity']):
@@ -108,6 +115,7 @@ def diagnose(rank,workers,smoke=False):
  for row in rows:
   path=DEST/('smoke' if smoke else 'cases')/(row['job']['id']+'.json')
   if path.exists():assert json.loads(path.read_text())['complete'];continue
+  if unavailable(row):write(path,{'id':row['job']['id'],'source_group':row['job']['source_group'],'part':row['job']['part'],'input_unavailable':True,'reason':row['reason'],'baseline_hidden_pve_mm':None,'E2':[],'E4':[],'complete':True,'formal_TTT_score':False});continue
   start=time.perf_counter();ep,cache=load_inputs(row);configure(a,ep,'primary_rank96');gt,mask=reference(row,ep,labels);base,_=a.generate(cache['final'],a.initial_weight());baseline=pve(base,gt,mask);record={'id':row['job']['id'],'source_group':row['job']['source_group'],'part':row['job']['part'],'split':row['job']['split'],'bank_sha256':row['bank_sha256'],'baseline_hidden_pve_mm':baseline,'diagnostic_3D_labels_read':True,'formal_TTT_score':False,'E2':[],'E4':[],'complete':False}
   gh=None
   if mask.any():

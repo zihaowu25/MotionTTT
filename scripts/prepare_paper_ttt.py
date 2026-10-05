@@ -65,7 +65,10 @@ def gate():
  return p
 
 def task(obs,provider,extractor,cache,allowed,mask,seed,settings):
- fresh=extract_raster(extractor,obs,allowed,mask,seed=seed+10,margin=settings.pixel_margin)
+ try:fresh=extract_raster(extractor,obs,allowed,mask,seed=seed+10,margin=settings.pixel_margin)
+ except ValueError as exc:
+  if str(exc) not in ('No permitted real RGB frame is available for extraction','No permitted person was detected; dense correspondences cannot be fabricated'):raise
+  raise InsufficientObservations(str(exc)) from exc
  context=permitted_context(dataclasses.replace(fresh,reliable_visible=allowed),allowed,'rgb_local_occlusion');_require_masked_evidence(context,settings.min_context_points)
  proposal,key=cache.get_or_compute(context,provider,seed=seed,protocol='rgb_local_occlusion',metadata={'masker':MASKER_VERSION,'mask_sha256':fresh.metadata['raster_mask_sha256'],'allowed':tensor_fingerprint(allowed),'extractor':extractor.fingerprint()})
  return MaskedTask(proposal,context,key,'rgb_local_occlusion').validate()
@@ -82,12 +85,13 @@ def worker(rank,workers,limit=None,ids=None):
   with (folder/'preparation.lock').open('a+') as lock:
    fcntl.flock(lock,fcntl.LOCK_EX)
    if receipt.exists():continue
-   started=time.perf_counter();row=job['row'];assert sha256_file(row['observations'])==row['observations_sha256']
+   started=time.perf_counter();D=None;deployment=None;row=job['row'];assert sha256_file(row['observations'])==row['observations_sha256']
    obs=load_observation_bundle(row['observations']).to('cuda');settings=configs_for_episode(cfg,paths,obs);seed=job['seed'];requested=obs.frame_valid[:,None].expand_as(obs.confidence).clone()
    # The per-row source has identical frozen frontend model resources. Calibration
    # and frames are supplied explicitly by each masked extraction callback.
    try:
     D,_,deployment=limb_raster(obs,requested,parts,[job['part_id']],job['duration'],seed+1)
+    save_mask(folder/'deployment.npz',D)
     deployed=extract_raster(extractor,obs,requested,D,seed=seed+10,margin=settings.pixel_margin)
     O=reliable_mask(deployed,ReliabilityConfig(settings.min_confidence,settings.max_speed_pixels_per_second,settings.allow_diagnostic_visibility))
     deployed=dataclasses.replace(deployed,reliable_visible=O,rgb_paths=obs.rgb_paths)
@@ -116,9 +120,11 @@ def worker(rank,workers,limit=None,ids=None):
     torch.save({'contains_labels':False,'bank_sha256':sha256_file(folder/'episode.pt'),'caches':tree(caches,'cpu')},folder/'cache.pt')
     out={'job':job,'status':'ready' if not fallback else 'fallback','bank':str(folder/'episode.pt'),'bank_sha256':sha256_file(folder/'episode.pt'),'cache':str(folder/'cache.pt'),'cache_sha256':sha256_file(folder/'cache.pt'),'metadata':metadata,'seconds':time.perf_counter()-started,'labels_read':False}
     write(receipt,out);print('prepared',job['id'],out['status'],round(out['seconds'],2),flush=True)
-   except InsufficientObservations as exc:
-    # This is an input preparation failure, not an excluded successful prediction.
-    write(receipt,{'job':job,'status':'input_failure','reason':str(exc),'seconds':time.perf_counter()-started,'labels_read':False});print('input_failure',job['id'],flush=True)
+   except (InsufficientObservations,ValueError) as exc:
+    if not isinstance(exc,InsufficientObservations) and str(exc) not in ('No permitted real RGB frame is available for extraction','No permitted person was detected; dense correspondences cannot be fabricated'):raise
+    # Retain this input in every denominator and training presentation order.
+    # No motion or reliable observation can be claimed when the frontend has none.
+    write(receipt,{'job':job,'status':'input_failure','declared_missing_evidence':True,'reason':str(exc),'deployment':deployment,'deployment_mask_path':str(folder/'deployment.npz') if D is not None else None,'seconds':time.perf_counter()-started,'labels_read':False});print('input_failure',job['id'],str(exc),flush=True)
  adapter.close()
 
 def index():

@@ -58,7 +58,8 @@ class Pipeline:
    time.sleep(30)
   self.command('index_inputs',['scripts/prepare_paper_ttt.py','index'])
   status=json.loads((OUT/'preparation_status.json').read_text())
-  if status['input_failures']:raise RuntimeError('Retained input failures must be resolved explicitly')
+  assert all(r.get('declared_missing_evidence') is True for r in status['input_failures']),'Unexpected input failures must be repaired'
+  self.status('retained_unavailable_inputs',unavailable_conditions=len(status['input_failures']),policy='No fabricated output; train presentation without update; all paired metrics NA')
   # The original work is complete; these verifiers skip every saved condition.
   self.wait([self.launch(f'verify_prepare_{rank}',['scripts/prepare_paper_ttt.py','worker','--rank',str(rank),'--workers','6'],gpu=rank+2) for rank in range(6)])
   self.command('export_input_review',['scripts/review_paper_ttt.py'])

@@ -64,7 +64,7 @@ def render(row):
  result={'id':job['id'],'source_group':job['source_group'],'sheets':sheets,'videos':[{'path':str(p),'sha256':sha256_file(p)} for p in [movie,world_movie]],'actual_image_inspection':False,'continuous_video_watched':False,'renderer':'CPU painter triangles; shared camera/frame/root; all 10475 vertices','methods':METHODS,'temporal_stride_frames':4};write(dest/'export.json',result);return result
 
 def main(workers):
- rows=[r for r in json.loads((OUT/'episode_index.json').read_text()) if r['job']['split']!='train'];groups={}
+ all_rows=[r for r in json.loads((OUT/'episode_index.json').read_text()) if r['job']['split']!='train'];unavailable_ids=[r['job']['id'] for r in all_rows if r['status']=='input_failure'];rows=[r for r in all_rows if r['status']!='input_failure'];groups={}
  for r in rows:groups.setdefault((r['job']['source_group'],r['job']['part']),[]).append(r)
  chosen=[min(v,key=lambda r:hashlib.sha256(r['job']['id'].encode()).hexdigest()) for _,v in sorted(groups.items())];chosen=chosen[:40]
  # Predeclared failure examples: append the two largest paired regressions.
@@ -74,6 +74,6 @@ def main(workers):
  outputs=[]
  with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
   for result in pool.map(render,chosen):outputs.append(result);print('rendered',len(outputs),len(chosen),result['id'],flush=True)
- write(OUT/'visualization/export.json',{'approved':False,'actual_image_inspection':False,'continuous_video_watched':False,'selection':'SHA source/limb representatives capped40 + 2 worst paired regressions, no training selection','cases':outputs,'records_sha256':sha256_file(OUT/'evaluation/records.json')})
+ write(OUT/'visualization/export.json',{'approved':False,'actual_image_inspection':False,'continuous_video_watched':False,'selection':'SHA source/limb representatives capped40 + 2 worst paired regressions, no training selection','cases':outputs,'unavailable_conditions_without_fabricated_video':unavailable_ids,'records_sha256':sha256_file(OUT/'evaluation/records.json')})
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--workers',type=int,default=8);x=p.parse_args();main(x.workers)

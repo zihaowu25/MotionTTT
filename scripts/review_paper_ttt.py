@@ -5,6 +5,8 @@ import numpy as np
 import torch,cv2
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT),str(ROOT/'scripts')]
 from prepare_paper_ttt import OUT,gate,write
+from paper_unavailable import unavailable
+from motionttt.contracts import RecoveryTargets
 from motionttt.runtime import sha256_file
 from motionttt.data.episode_bank import load_episode_bank
 from motionttt.data.clip_dataset import load_motion_labels,load_observation_bundle
@@ -29,9 +31,13 @@ def export(pilot=False):
   selected=sorted(chosen.values(),key=digest)
  labels=json.loads((OUT/'offline_labels.json').read_text());dest=OUT/('pilot_visual_audit' if pilot else 'visual_audit');dest.mkdir(exist_ok=True);sheets=[];cards=[]
  for n,r in enumerate(selected):
-  if r['status']=='input_failure':raise RuntimeError('Cannot visually approve failed preparation')
-  ep,meta=load_episode_bank(r['bank']);obs=load_observation_bundle(r['job']['row']['observations']);label=labels[r['job']['row']['candidate_id']];lab=load_motion_labels(label['labels'],obs.frame_ids);uv,_,legal=project_world(lab.mesh_world,ep.targets)
-  D=load_mask(Path(r['bank']).parent/'deployment.npz');di=meta['deployment'];first,stop=di['first_frame'],di['stop_frame'];times=[('D start',first,D),('D mid',(first+stop-1)//2,D),('D end',stop-1,D)]
+  obs=load_observation_bundle(r['job']['row']['observations']);label=labels[r['job']['row']['candidate_id']];lab=load_motion_labels(label['labels'],obs.frame_ids)
+  if unavailable(r):
+   meta={'deployment':r['deployment'],'support':[],'selection':{'selected_part_id':'NA'}};targets=RecoveryTargets.from_observations(obs)
+   D=load_mask(r['deployment_mask_path']) if r['deployment_mask_path'] else np.zeros((len(obs.frame_ids),int(obs.image_size[0,1]),int(obs.image_size[0,0])),bool)
+  else:
+   ep,meta=load_episode_bank(r['bank']);targets=ep.targets;D=load_mask(Path(r['bank']).parent/'deployment.npz')
+  uv,_,legal=project_world(lab.mesh_world,targets);di=meta['deployment'];first,stop=(di['first_frame'],di['stop_frame']) if di else (0,len(obs.frame_ids));times=[('D start',first,D),('D mid',(first+stop-1)//2,D),('D end',stop-1,D)]
   for i,s in enumerate(meta['support']):
    interval=s['interval'];S=load_mask(s['mask_path']);times.append((f'S{i} {s["duration"]:.2f}s',(interval['first_frame']+interval['stop_frame']-1)//2,D|S))
   panels=[]
@@ -48,6 +54,6 @@ def export(pilot=False):
   if len(cards)==4 or n==len(selected)-1:
    while len(cards)<4:cards.append((np.full_like(cards[0][0],250),None))
    page=np.concatenate([np.concatenate([cards[0][0],cards[1][0]],1),np.concatenate([cards[2][0],cards[3][0]],1)],0);path=dest/f'coverage_{len(sheets)+1:03d}.jpg';cv2.imwrite(str(path),cv2.cvtColor(page,cv2.COLOR_RGB2BGR));sheets.append({'path':str(path),'sha256':sha256_file(path),'condition_ids':[i for _,i in cards if i]});cards=[]
- write(dest/'export.json',{'approved':False,'actual_image_inspection':False,'plan_sha256':sha256_file(OUT/'preparation_plan.json'),'index_sha256':sha256_file(OUT/'episode_index.json'),'sheets':sheets,'selected_conditions':[r['job']['id'] for r in selected],'scope':'all development conditions plus SHA representatives for every training batch/split/limb; GT only in offline visual audit'});print('exported',len(selected),'conditions in',len(sheets),'sheets',flush=True)
+ write(dest/'export.json',{'approved':False,'actual_image_inspection':False,'plan_sha256':sha256_file(OUT/'preparation_plan.json'),'index_sha256':sha256_file(OUT/'episode_index.json'),'sheets':sheets,'selected_conditions':[r['job']['id'] for r in selected],'unavailable_conditions':[{"id":r['job']['id'],"reason":r['reason']} for r in selected if unavailable(r)],'scope':'all development conditions plus SHA representatives for every training batch/split/limb; GT only in offline visual audit'});print('exported',len(selected),'conditions in',len(sheets),'sheets',flush=True)
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--pilot',action='store_true');x=p.parse_args();export(x.pilot)
