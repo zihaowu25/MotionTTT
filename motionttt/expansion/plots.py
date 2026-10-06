@@ -26,6 +26,25 @@ def export():
         for i,(key,v) in enumerate(items):
             low,high=v['ci95_mm'];ax.errorbar(v['gain_mm'],i,xerr=[[v['gain_mm']-low],[high-v['gain_mm']]],fmt='o',color='#177e89')
         ax.axvline(0,color='gray',lw=.8);ax.set(yticks=range(len(items)),yticklabels=[k.replace('_vs_',' vs ') for k,_ in items],xlabel='Source-equal paired gain (mm)',title='Update location/capacity after controlling calibrated learning rate');save(fig,'E2_controlled_increments')
+    path=OUT/'analysis/E1_factorial.json'
+    if path.exists():
+        inputs.append(path);data=json.loads(path.read_text());fig,ax=plt.subplots(figsize=(9,4.3));keys=['part','duration','motion'];labels=['Same part vs other','Matched duration vs mixed durations','Near motion state vs far']
+        for j,(track,color) in enumerate([('all_erased_targets','#177e89'),('target_count_balanced','#d65f4a')]):
+            for i,key in enumerate(keys):
+                v=data['effects'][track][key]['source_equal'];low,high=v['ci95'];ax.errorbar(v['mean'],i+(j-.5)*.15,xerr=[[v['mean']-low],[high-v['mean']]],fmt='o',color=color,label=track.replace('_',' ') if i==0 else None)
+        ax.axvline(0,color='gray',lw=.8);ax.set(yticks=range(3),yticklabels=labels,xlabel='Source-equal factorial effect (mm); positive favors hypothesis',title=f"E1 known-mask mechanism: {data['strict_all_eight_all_three_seeds_conditions']} common conditions / 28 sources");ax.legend(fontsize=8);save(fig,'E1_controlled_support_effects')
+    path=OUT/'analysis/offline_direction_summary.json'
+    if path.exists():
+        inputs.append(path);items=list(json.loads(path.read_text())['variants'].items());fig,axes=plt.subplots(1,2,figsize=(12,4.3));x=np.arange(len(items));axes[0].bar(x-.18,[v['source_equal_self_gain_mm'] for _,v in items],.36,label='Deployable self update');axes[0].bar(x+.18,[v['source_equal_oracle_direction_gain_mm'] for _,v in items],.36,label='Offline GT direction');axes[0].set(xticks=x,xticklabels=[k for k,_ in items],ylabel='Hidden gain vs B0 (mm)',title='GT read for direction diagnosis only');axes[0].legend(fontsize=8)
+        axes[1].bar(x,[v['cosine_median'] for _,v in items],color='#177e89');axes[1].set(xticks=x,xticklabels=[k for k,_ in items],ylabel='Median gradient cosine',title='Self vs hidden-domain 3D gradient');fig.suptitle('31 sources; offline direction diagnostic is nondeployable, not a mathematical upper bound',fontsize=10);save(fig,'offline_direction_and_capacity')
+    path=OUT/'strict_budget_diagnostics_v2/summary.json'
+    if path.exists():
+        inputs.append(path);items=list(json.loads(path.read_text())['variants'].items());fig,axes=plt.subplots(1,2,figsize=(12,4.3));x=np.arange(len(items))
+        axes[0].bar(x-.18,[v['actual_self_gain_mm'] for _,v in items],.36,label='Actual self update');axes[0].bar(x+.18,[v['strict_GT_gain_mm'] for _,v in items],.36,label='Offline GT direction / same step budgets');axes[0].set(xticks=x,xticklabels=[k for k,_ in items],ylabel='Hidden gain vs B0 (mm)',title='Budgets fixed to the sealed self-update trajectory');axes[0].legend(fontsize=8)
+        for i,(key,v) in enumerate(items):
+            low,high=v['strict_minus_self_source_ci95_mm'];mean=v['strict_minus_self_gain_mm'];axes[1].errorbar(mean,i,xerr=[[mean-low],[high-mean]],fmt='o',color='#177e89')
+        axes[1].axvline(0,color='gray',lw=.8);axes[1].set(yticks=x,yticklabels=[k for k,_ in items],xlabel='Direction-only gain over self (mm)',title='Source-equal paired 95% bootstrap CI')
+        fig.suptitle('Offline GT diagnostic only; 31 sources; one distributed numerical failure retained as NA',fontsize=10);save(fig,'strict_budget_direction_diagnostic')
     path=OUT/'E3/final_selection.json'
     if path.exists():
         inputs.append(path);items=list(json.loads(path.read_text())['candidates'].items());items.sort(key=lambda kv:kv[1].get('gain_mm',-1e9));items=[(k,v) for k,v in items if 'gain_mm' in v];fig,axes=plt.subplots(1,2,figsize=(15,max(5,len(items)*.3)))
