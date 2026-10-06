@@ -35,14 +35,14 @@ def evaluate(split='development',prefix=None):
             if not rpath.exists():continue
             rr=json.loads(rpath.read_text());motion=rpath.parent/'motion.npz';assert sha256_file(motion)==rr['prediction_sha256']
             with np.load(motion,allow_pickle=False) as z:m=metric(z['centered_mesh'],z['mesh_world'],z['root_world'],ep,lab,hidden,visible,row['metadata']['deployment'])
-            m.update(status=rr['status'],seconds=rr['seconds']);metrics['B0' if name=='B0_train' else name]=m
+            m.update(status=rr['status'],seconds=rr.get('profiled_generation_seconds',rr['seconds']));metrics['B0' if name=='B0_train' else name]=m
         for path in paths:
             receipt=json.loads(path.read_text());assert receipt['complete'] and not receipt['labels_read']
             assert receipt['plan_sha256']==sha256_file(OUT/'plan.json')
             motion=path.parent/'motion.npz';assert sha256_file(motion)==receipt['prediction_sha256']
             with np.load(motion,allow_pickle=False) as z:
                 assert np.array_equal(z['frame_ids'],ep.targets.frame_ids.numpy());m=metric(z['centered_mesh'],z['mesh_world'],z['root_world'],ep,lab,hidden,visible,row['metadata']['deployment'])
-            m.update(status=receipt['status'],seconds=receipt['seconds'],configuration=receipt['configuration']);metrics[path.parent.name]=m
+            m.update(status=receipt['status'],seconds=receipt.get('profiled_generation_seconds',receipt['seconds']),configuration=receipt['configuration']);metrics[path.parent.name]=m
         records.append({'id':identifier,'source_group':row['job']['source_group'],'split':split,'part':row['job']['part'],'metrics':metrics,'labels_loaded_after_prediction_seal':True})
     destination=OUT/'evaluation'/split/(prefix or 'all');write(destination/'records.json',records)
     names=sorted({name for r in records for name in r['metrics']});summary={}

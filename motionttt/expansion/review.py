@@ -7,10 +7,11 @@ from .prepare import CELLS
 from motionttt.observations.raster_occlusion import load_mask
 from motionttt.data.clip_dataset import load_observation_bundle
 
-def export():
+def export(tracks=None,keys=None,subdirectory="input_visual_audit"):
+    destination=OUT/subdirectory
     p=load_plan();cases=p['development'];entries=[]
-    for track in ['oracle_control','observed']:
-        for key in CELLS if track=='oracle_control' else ['same_matched_near']:
+    for track in tracks or ['oracle_control','observed']:
+        for key in (keys or (CELLS if track=='oracle_control' else ['same_matched_near'])):
             for seed in SUPPORT_SEEDS:
                 eligible=[]
                 for row in sorted(cases,key=lambda x:order(x['job']['source_group']+x['job']['id'])):
@@ -36,7 +37,7 @@ def export():
                     entries.append({'track':track,'key':key,'seed':seed,'ready_cases':0,'no_image_reason':'no legal support'});continue
                 while len(tiles)%6:tiles.append(np.full_like(tiles[0],245))
                 sheet=np.concatenate([np.concatenate(tiles[i:i+6],axis=1) for i in range(0,len(tiles),6)],axis=0)
-                path=OUT/'input_visual_audit'/f'{track}_{key}_{seed}.jpg';path.parent.mkdir(parents=True,exist_ok=True);cv2.imwrite(str(path),sheet)
+                path=destination/f'{track}_{key}_{seed}.jpg';path.parent.mkdir(parents=True,exist_ok=True);cv2.imwrite(str(path),sheet)
                 entries.append({'track':track,'key':key,'seed':seed,'path':str(path),'sha256':sha256_file(path),'cases':bound,'ready_cases':len(eligible)})
-    write(OUT/'input_visual_audit/export.json',{'plan_sha256':sha256_file(OUT/'plan.json'),'approved':False,'actual_image_inspection':False,'sheets':entries,'scope':'3 SHA-selected ready development sources per policy and seed; original D plus fresh support S pixels'})
+    write(destination/'export.json',{'plan_sha256':sha256_file(OUT/'plan.json'),'approved':False,'actual_image_inspection':False,'sheets':entries,'scope':'3 SHA-selected ready development sources per policy and seed; original D plus fresh support S pixels'})
     print('exported input sheets',sum('path' in x for x in entries),flush=True)

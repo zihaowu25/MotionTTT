@@ -12,7 +12,7 @@ def compare(records,names,reference='M0'):
         hidden=float(np.mean([b['hidden_pve_mm']-m[n]['hidden_pve_mm'] for n in names]))
         visible=float(np.mean([m[n]['visible_pve_mm']-b['visible_pve_mm'] for n in names]))
         boundary=float(np.mean([m[n]['boundary_velocity_error_mm_s']-b['boundary_velocity_error_mm_s'] for n in names]))
-        seconds=float(np.mean([m[n]['seconds'] for n in names]));entry={'id':r['id'],'gain':hidden,'visible_increase':visible,'boundary_increase':boundary,'seconds':seconds,'tail_increase':float(np.mean([m[n]['hidden_pve_mm']-b['hidden_pve_mm']>5 for n in names])),'source':r['source_group']}
+        seconds=float(np.mean([m[n]['seconds'] for n in names]));entry={'id':r['id'],'gain':hidden,'visible_increase':visible,'boundary_increase':boundary,'seconds':seconds,'tail_increase':float(np.mean([m[n]['hidden_pve_mm']-m['B0']['hidden_pve_mm']>5 for n in names]))-float(b['hidden_pve_mm']-m['B0']['hidden_pve_mm']>5),'source':r['source_group']}
         groups.setdefault(r['source_group'],[]).append(entry);conditions.append(entry)
         for i,n in enumerate(names):seed_groups[i].setdefault(r['source_group'],[]).append(b['hidden_pve_mm']-m[n]['hidden_pve_mm'])
     if not groups:return {'eligible':False,'reason':'no common finite conditions','conditions':0,'sources':0}
@@ -27,7 +27,7 @@ def summarize():
         names=[f'E2_{kind}_b{s}_lr{multiplier}' for s in plan['basis_seeds']];candidates['E2_'+kind]=compare(records,names)
     for key in plan['cells']:
         names=[f'E1_oracle_control_{key}_s{s}' for s in plan['support_seeds']];oracle[key]=compare(records,names)
-    names=[f'E1_observed_same_matched_near_s{s}' for s in plan['support_seeds']];candidates['E1_observed']=compare(records,names)
+    names=[f'E1_observed_v2_same_matched_near_s{s}' for s in plan['support_seeds']];candidates['E1_observed']=compare(records,names)
     qualified=[(name,r) for name,r in candidates.items() if r['eligible']]
     qualified.sort(key=lambda x:(-x[1]['gain_mm'],x[1]['seconds'],x[0]))
     if len(qualified)>1 and qualified[0][1]['gain_mm']-qualified[1][1]['gain_mm']<.25:qualified[:2]=sorted(qualified[:2],key=lambda x:(x[1]['seconds'],x[0]))
