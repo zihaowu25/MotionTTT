@@ -18,10 +18,12 @@ def project(vertices,K,T):
  return hom[:,:2]/np.maximum(hom[:,2:3],1e-6),camera
 
 def raster(image,vertices,faces,K,T,color):
- uv,camera=project(vertices,K,T);h,w=image.shape[:2];tri=uv[faces];depth=camera[faces,:,2];finite=np.isfinite(tri).all((1,2))&(depth.min(1)>.01);valid=finite&(tri[:,:,0].max(1)>=0)&(tri[:,:,0].min(1)<w)&(tri[:,:,1].max(1)>=0)&(tri[:,:,1].min(1)<h)
+ uv,camera=project(vertices,K,T);h,w=image.shape[:2];tri=uv[faces];depth=camera[faces][:,:,2];finite=np.isfinite(tri).all((1,2))&(depth.min(1)>.01);valid=finite&(tri[:,:,0].max(1)>=0)&(tri[:,:,0].min(1)<w)&(tri[:,:,1].max(1)>=0)&(tri[:,:,1].min(1)<h)
  ids=np.flatnonzero(valid);order=ids[np.argsort(depth[ids].mean(1))[::-1]];canvas=image.copy();mask=np.zeros((h,w),np.uint8);base=np.asarray(color,dtype=float)
+ # Vectorize per-face arithmetic; preserve the original painter order and pixels.
+ vertices_per_face=camera[faces];normals=np.cross(vertices_per_face[:,1]-vertices_per_face[:,0],vertices_per_face[:,2]-vertices_per_face[:,0]);shades=.5+.5*np.abs(normals[:,2]).astype(np.float64)/np.maximum(1e-10,np.linalg.norm(normals,axis=1).astype(np.float64));colors=np.clip(base[None]*shades[:,None],0,255).astype(np.int32);points=np.clip(tri,-10000,10000).round().astype(np.int32)
  for i in order:
-  points=np.clip(tri[i],-10000,10000).round().astype(np.int32);v=camera[faces[i]];normal=np.cross(v[1]-v[0],v[2]-v[0]);shade=.5+.5*abs(normal[2])/max(1e-10,np.linalg.norm(normal));c=tuple(int(x) for x in np.clip(base*shade,0,255));cv2.fillConvexPoly(canvas,points,c);cv2.fillConvexPoly(mask,points,1)
+  cv2.fillConvexPoly(canvas,points[i],tuple(int(x) for x in colors[i]));cv2.fillConvexPoly(mask,points[i],1)
  output=image.copy();output[mask>0]=(.8*canvas[mask>0]+.2*image[mask>0]).astype(np.uint8);return output
 
 def tile(image,title,width=260,height=300):
