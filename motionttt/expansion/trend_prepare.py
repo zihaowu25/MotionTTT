@@ -41,6 +41,16 @@ def worker(rank,workers,split='all',limit=None,keys=None,tracks=None,kind='inter
                         D=load_mask(Path(row['bank']).parent/'deployment.npz');settings=configs_for_episode(cfg,paths,obs)
                         try:
                             masks,selection=select_trend_masks(obs,ep.O,parts,{},None,key,seed,track,kind)
+                            meta['selection']=selection
+                            if kind=='wholebody':
+                                meta['geometry_preflight_supports']=[info for _,_,info in masks]
+                                # Fresh allowed points are a subset of O minus the erased targets.
+                                # Zero original anchors in a target frame therefore cannot be repaired by extraction.
+                                impossible=any(bool((M.any(-1)&ep.targets.frame_valid&~(ep.O&~M).any(-1)).any()) for _,M,_ in masks)
+                                if impossible:
+                                    meta['geometry_preflight_rejection']=True
+                                    meta['pixel_erasure_run']=False
+                                    raise InsufficientObservations('Fixed similarity loss undefined: a target frame has no possible same-frame observable anchor')
                             supports=[];details=[];cc={'final':cache['final']}
                             for i,(S,M,info) in enumerate(masks):
                                 source_seed=row['job']['seed']+seed*10000+i*100
