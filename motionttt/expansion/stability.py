@@ -61,10 +61,10 @@ def worker(rank,workers,limit=None):
     for row in rows:
         for candidate in e3['candidates']:
             for ss,bs in e3['three_seed_pairs']:
-                specifications=[('sgd',5,None),('clip',3,None),('bound',3,None)]+[('sgd',3,t) for t in e3['trend_supports']]
+                specifications=[('sgd',n,None) for n in (1,3,5)]+[('clip',3,None),('bound',3,None)]+[('sgd',3,t) for t in e3['trend_supports']]
                 for policy,steps,trend in specifications:
                     cfg=configuration(candidate,bs,ss,policy,steps,trend)
-                    saved_steps=[1,3,5] if steps==5 else [3]
+                    saved_steps=[steps]  # Independent fixed-step trials: a step-5 fallback cannot erase step-1/3 results.
                     configs={n:dict(cfg,steps=n) for n in saved_steps}
                     if all(completed(row,name(c),c) for c in configs.values()):continue
                     if retained(row):
@@ -81,7 +81,7 @@ def worker(rank,workers,limit=None):
                     outputs,_,trace=run(a,cache,ep,lr=cfg['lr'] or BASE_LR,steps=steps,policy=policy,clip=cfg['clip'],bound=cfg['bound'],save_steps=saved_steps)
                     for step,c in configs.items():
                         # A saved intermediate is a declared output, not a loss-selected checkpoint.
-                        meta=dict(trace,configuration=c,spec=a.spec(),executed_steps=steps,reported_step=step,trace=trace['trace'][:step],cost_scope='joint trajectory execution; repeated-step timing profiled separately',support_receipt_sha256=sha256_file(receipt_path) if receipt_path else None,peak_memory_gib=torch.cuda.max_memory_allocated()/2**30)
+                        meta=dict(trace,configuration=c,spec=a.spec(),executed_steps=steps,reported_step=step,trace=trace['trace'][:step],cost_scope='independent fixed-step inference; isolated timing profiled separately',support_receipt_sha256=sha256_file(receipt_path) if receipt_path else None,peak_memory_gib=torch.cuda.max_memory_allocated()/2**30)
                         seal_prediction(row,name(c),outputs[step],ep.targets,meta)
                     a.close()
         print('E3 predicted',row['job']['id'],flush=True)
