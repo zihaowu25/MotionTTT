@@ -13,6 +13,18 @@ def summarize():
             names=[name(c) for c in cfgs];key=f"{candidate['name']}_{trend or 'default'}_{policy}_{steps}"
             result=compare(records,names)
             result.update(configurations=cfgs,against_O2=compare(records,names,'O2_time_budget'))
+            active=[]
+            for variant in names:
+                receipts=list((OUT/'predictions').glob('*/'+variant+'/receipt.json'))
+                count=0
+                for path in receipts:
+                    receipt=json.loads(path.read_text());trace=receipt.get('trace',[])
+                    norm=receipt.get('final_weight_norm',trace[-1].get('weight_norm',0) if trace else 0)
+                    count+=int(receipt['status']=='complete' and norm>0)
+                active.append(count)
+            result['conditions_with_actual_nonzero_fast_weight_by_seed']=active
+            result.setdefault('rules',{})['nonzero_TTT_update_in_each_seed']=all(count>0 for count in active)
+            result['eligible']=result.get('eligible',False) and all(result['rules'].values())
             candidates[key]=result
     qualified=[(k,v) for k,v in candidates.items() if v['eligible']]
     qualified.sort(key=lambda item:(-item[1]['gain_mm'],item[0]))

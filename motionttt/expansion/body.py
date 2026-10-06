@@ -5,7 +5,7 @@ import numpy as np
 import torch
 from .common import *
 from motionttt.backbones.body_export import BodyExporter
-from motionttt.data.clip_dataset import load_motion_labels
+from motionttt.data.clip_dataset import load_motion_labels,load_observation_bundle
 from motionttt.losses.observation_recovery import project_world
 from motionttt.observations.raster_occlusion import load_mask,points_in_raster
 
@@ -48,7 +48,7 @@ def evaluate():
         uv,_,legal=project_world(torch.as_tensor(gt),ep.targets);frame_valid=(ep.targets.frame_valid&lab.label_valid.any(1)).numpy()
         raster=points_in_raster(uv,load_mask(Path(row['bank']).parent/'deployment.npz')).numpy()
         valid=np.broadcast_to(frame_valid[:,None],raster.shape);hidden=raster&legal.numpy()&valid;clear=(~raster)&legal.numpy()&valid
-        gtroot=lab.root_world.numpy()
+        gtroot=lab.root_world.numpy();obs=load_observation_bundle(row['job']['row']['observations']);gtj=(lab.joints_world-lab.root_world[:,None]).numpy();joint_valid=(lab.joint_valid&ep.targets.frame_valid[:,None]).numpy();dt=np.diff(ep.targets.timestamps.numpy())
         for name in names:
             dest=OUT/'body_predictions'/ident/(name+'.npz');r=json.loads(dest.with_suffix('.json').read_text());assert r['complete'] and sha256_file(dest)==r['sha256']
             with np.load(dest,allow_pickle=False) as z:
@@ -56,6 +56,12 @@ def evaluate():
             error=np.linalg.norm((mesh-root[:,None])-(gt-gtroot[:,None]),axis=-1)*1000
             m={key:float(error[mask].mean()) if mask.any() else None for key,mask in [('full_hidden_pve_mm',hidden),('full_raster_clear_pve_mm',clear),('full_all_pve_mm',valid)]}
             m.update(full_world_pve_mm=float(np.linalg.norm(mesh-gt,axis=-1)[valid].mean()*1000),hidden_points=int(hidden.sum()),raster_clear_points=int(clear.sum()))
+            raw=OUT/'predictions'/ident/name/'motion.npz';raw_receipt=json.loads(raw.with_name('receipt.json').read_text());assert sha256_file(raw)==raw_receipt['prediction_sha256']
+            with np.load(raw,allow_pickle=False) as z:joints=np.einsum('jn,tnc->tjc',obs.joint_regressor.numpy(),z['centered_mesh'])
+            joint_error=np.linalg.norm(joints-gtj,axis=-1)*1000
+            velocity=np.diff(joints-gtj,axis=0)/dt[:,None,None];vvalid=joint_valid[1:]&joint_valid[:-1]
+            m['lod21_centered_mpjpe_mm']=float(joint_error[joint_valid].mean()) if joint_valid.any() else None
+            m['lod21_velocity_error_mm_s']=float(np.linalg.norm(velocity,axis=-1)[vvalid].mean()*1000) if vvalid.any() else None
             record['metrics'][name]=m
         record['labels_loaded_after_sealed_conversion']=True;records.append(record)
     summary={}
@@ -63,8 +69,8 @@ def evaluate():
         groups={}
         for r in records:
             if name in r['metrics']:groups.setdefault(r['source_group'],[]).append(r['metrics'][name])
-        fields=['full_hidden_pve_mm','full_raster_clear_pve_mm','full_all_pve_mm','full_world_pve_mm'];summary[name]={'sources':len(groups),'conditions':sum(map(len,groups.values())),'source_equal':{f:float(np.mean([np.mean([m[f] for m in g if m[f] is not None]) for g in groups.values() if any(m[f] is not None for m in g)])) for f in fields}}
-    write(OUT/'evaluation/full_body_records.json',records);write(OUT/'evaluation/full_body_summary.json',{'methods':summary,'selection':selection,'surface_vertices':10475,'centering':'same frozen 595-point root, no Procrustes','clear_domain':'GT projection outside synthetic raster and in-camera; not proven naturally visible or reliable observed','all_domain':'common label-valid frames, all full-mesh vertices','official_converter_body_identity_verified':False})
+        fields=['full_hidden_pve_mm','full_raster_clear_pve_mm','full_all_pve_mm','full_world_pve_mm','lod21_centered_mpjpe_mm','lod21_velocity_error_mm_s'];summary[name]={'sources':len(groups),'conditions':sum(map(len,groups.values())),'source_equal':{f:float(np.mean([np.mean([m[f] for m in g if m[f] is not None]) for g in groups.values() if any(m[f] is not None for m in g)])) for f in fields}}
+    write(OUT/'evaluation/full_body_records.json',records);write(OUT/'evaluation/full_body_summary.json',{'methods':summary,'selection':selection,'surface_vertices':10475,'centering':'same frozen 595-point root, no Procrustes','clear_domain':'GT projection outside synthetic raster and in-camera; not proven naturally visible or reliable observed','all_domain':'common label-valid frames, all full-mesh vertices','official_converter_body_identity_verified':False,'joint_definition':'released 21-point 595-surface regressor; not an official benchmark MPJPE'})
     return records,summary
 
 if __name__=='__main__':
