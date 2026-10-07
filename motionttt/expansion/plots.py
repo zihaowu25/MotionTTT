@@ -51,7 +51,7 @@ def export():
         for i,(key,v) in enumerate(items):
             low,high=v['ci95_mm'];color='#177e89' if v['eligible'] else '#666666';axes[0].errorbar(v['gain_mm'],i,xerr=[[v['gain_mm']-low],[high-v['gain_mm']]],fmt='o',color=color)
             axes[1].scatter(v.get('isolated_median_seconds') or np.nan,v['gain_mm'],s=35,color=color)
-            axes[1].annotate(key.replace('E2_',''),(v.get('isolated_median_seconds') or np.nan,v['gain_mm']),fontsize=6)
-        axes[0].axvline(0,color='gray',lw=.8);axes[0].set(yticks=range(len(items)),yticklabels=[k.replace('E2_','') for k,_ in items],xlabel='Hidden gain vs M0 (mm)',title='Fixed last-step output; source bootstrap 95% CI')
+            axes[1].annotate(str(i+1),(v.get('isolated_median_seconds') or np.nan,v['gain_mm']),xytext=(4,4 if i%2 else -10),textcoords='offset points',fontsize=8)
+        axes[0].axvline(0,color='gray',lw=.8);axes[0].set(yticks=range(len(items)),yticklabels=[str(i+1)+'. '+k.replace('E2_','') for i,(k,_) in enumerate(items)],xlabel='Hidden gain vs M0 (mm)',title='Fixed last-step output; source bootstrap 95% CI')
         axes[1].set(xlabel='Isolated cached-generation seconds',ylabel='Hidden gain vs M0 (mm)',title='RGB/support reconstruction cost excluded');save(fig,'E3_quality_and_cached_cost')
     write(folder/'manifest.json',{'inputs':[{'path':str(p),'sha256':sha256_file(p)} for p in inputs],'outputs':outputs,'module_sha256':sha256_file(Path(__file__)),'development_not_unseen_test':True,'actual_image_inspection':False});return outputs
