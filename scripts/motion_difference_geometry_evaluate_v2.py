@@ -1,7 +1,7 @@
 """Evaluation v2: ignore separately sealed historical reference links in result scans."""
 import json,collections
 import numpy as np,torch
-from .runtime import OUT,plan,inputs,variant,configs
+from motionttt.motion_evidence.runtime import OUT,plan,inputs,variant,configs
 from motionttt.expansion import common as legacy
 from motionttt.expansion.common import OLD,BASIS_SEEDS,write,sha256_file,retained
 from motionttt.expansion.evaluate import metric
