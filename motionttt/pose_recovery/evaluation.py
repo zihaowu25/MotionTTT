@@ -6,7 +6,7 @@ import torch
 from .runtime import OUT, gate, rows, write
 from motionttt.runtime import sha256_file
 from motionttt.ttt.inputs import load_inputs
-from motionttt.data.clip_dataset import load_motion_labels
+from motionttt.data.clip_dataset import load_motion_labels, load_observation_bundle
 from motionttt.losses.observation_recovery import project_world
 from motionttt.observations.raster_occlusion import load_mask, points_in_raster
 
@@ -24,7 +24,7 @@ def evaluate(checkpoint):
         sealed = json.loads((dest / 'receipt.json').read_text())
         if not sealed['complete'] or sealed['labels_read'] or sealed['checkpoint_sha256'] != sha256_file(checkpoint):
             raise ValueError('Only sealed label-free predictions may be evaluated')
-        record = dict(id=row['job']['id'], source_group=row['job']['source_group'], metrics={}, input_unavailable=sealed['input_unavailable'],
+        record = dict(id=row['job']['id'], source_group=row['job']['source_group'], policy=row['job']['policy'], part=row['job']['part'], support_draw_seed=row['job'].get('support_draw_seed'), metrics={}, input_unavailable=sealed['input_unavailable'],
                       prediction_receipt_sha256=sha256_file(dest / 'receipt.json'))
         if sealed['input_unavailable']:
             records.append(record); continue
@@ -59,6 +59,23 @@ def evaluate(checkpoint):
             dt = np.diff(ep.targets.timestamps.numpy())
             vel = np.linalg.norm(np.diff(mesh-gt,axis=0)/dt[:,None,None],axis=-1)
             metric['velocity_error_mm_s'] = mean_error(vel, valid[1:] & valid[:-1])
+            dt_ok = np.isfinite(dt) & (dt > 0)
+            if not dt_ok.all(): raise ValueError('Invalid/duplicate timestamps')
+            metadata = row['metadata']['deployment']; boundary = np.zeros(len(dt), bool)
+            for edge in (metadata['first_frame']-1,metadata['stop_frame']-1):
+                if 0 <= edge < len(dt): boundary[max(0,edge-1):min(len(dt),edge+2)] = True
+            vv = (valid[1:] & valid[:-1]).numpy()
+            metric['boundary_velocity_error_mm_s'] = mean_error(vel, vv & boundary[:,None])
+            vector_vel = np.diff(mesh-gt,axis=0)/dt[:,None,None]
+            acceleration = np.linalg.norm(np.diff(vector_vel,axis=0)/((dt[1:]+dt[:-1])*.5)[:,None,None],axis=-1)
+            metric['acceleration_error_mm_s2'] = mean_error(acceleration, vv[1:] & vv[:-1])
+            metric['root_error_mm'] = float(np.linalg.norm(roots[-1]-lab.root_world.numpy(),axis=-1).mean()*1000)
+            obs = load_observation_bundle(row['job']['row']['observations'])
+            jp = np.einsum('jn,tnc->tjc',obs.joint_regressor.numpy(),mesh)
+            jgt = (lab.joints_world-lab.root_world[:,None]).numpy()
+            jv = (lab.joint_valid & ep.targets.frame_valid[:,None]).numpy()
+            metric['lod21_centered_mpjpe_mm'] = mean_error(np.linalg.norm(jp-jgt,axis=-1),jv)
+            metric['lod21_velocity_error_mm_s'] = mean_error(np.linalg.norm(np.diff(jp-jgt,axis=0)/dt[:,None,None],axis=-1),jv[1:] & jv[:-1])
             with np.load(dest / (name+'_body.npz'),allow_pickle=False) as z:
                 if not np.array_equal(z['frame_ids'],ep.targets.frame_ids.numpy()): raise ValueError('Body frame mismatch')
                 if not np.array_equal(z['root_world'], roots[-1]): raise ValueError('Conversion root mismatch')
@@ -66,6 +83,15 @@ def evaluate(checkpoint):
             error = np.linalg.norm(full-(full_gt-lab.root_world.numpy()[:,None]),axis=-1)
             metric.update({k:mean_error(error,m) for k,m in [('full_hidden_pve_mm',full_raster & legal & full_valid),
                            ('full_raster_clear_pve_mm',~full_raster & legal & full_valid),('full_all_pve_mm',full_valid)]})
+            full_gt_centered = full_gt-lab.root_world.numpy()[:,None]
+            fv = full_valid.numpy()
+            full_vel = np.diff(full-full_gt_centered,axis=0)/dt[:,None,None]
+            fvv = fv[1:] & fv[:-1]
+            metric['full_velocity_error_mm_s'] = mean_error(np.linalg.norm(full_vel,axis=-1),fvv)
+            metric['full_boundary_velocity_error_mm_s'] = mean_error(np.linalg.norm(full_vel,axis=-1),fvv & boundary[:,None])
+            metric['full_acceleration_error_mm_s2'] = mean_error(np.linalg.norm(np.diff(full_vel,axis=0)/((dt[1:]+dt[:-1])*.5)[:,None,None],axis=-1),fvv[1:] & fvv[:-1])
+            metric['hidden_points_595'] = int(hidden.sum()); metric['visible_points_595'] = int(visible.sum())
+            metric['hidden_points_full'] = int((full_raster & legal & full_valid).sum())
             metric['status'] = meta['status']; record['metrics'][name] = metric
         if not all(np.array_equal(roots[0],r) for r in roots): raise ValueError('Paired frozen roots differ')
         record['labels_loaded_after_prediction_seal'] = True; records.append(record)

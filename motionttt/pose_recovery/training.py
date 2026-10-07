@@ -53,7 +53,7 @@ def train(name, seed=11, presentations=1024, debug=False):
     if p['debug_only'] and not debug:
         raise ValueError('Debug preparation cannot start formal training')
     items = rows(cfg['episode_policy'], True)
-    order = presentation_order(items, seed, presentations)
+    order = presentation_order(items, seed, cfg['max_attempts'])
     binding = dict(plan_sha256=sha256_file(OUT / 'plan.json'), labels_manifest_sha256=sha256_file(OUT / 'offline_labels.json'),
                    index_sha256=sha256_file(OUT / 'episode_index.json'), order_sha256=digest(order),
                    bank_sha256={r['job']['id']:r.get('bank_sha256') for r in items})
@@ -77,12 +77,13 @@ def train(name, seed=11, presentations=1024, debug=False):
         frozen = {(n,k):v.detach().cpu().clone() for n,net in networks.items() for k,v in net.named_parameters()}
         if any(v.requires_grad for net in networks.values() for v in net.parameters()):
             raise ValueError('Both pretrained generation models must be frozen')
-        latest = directory / 'resume.pt'; begin = 0; trace = []; logger = None
+        latest = directory / 'resume.pt'; begin = 0; trace = []; logger = None; previous_seconds = 0.
         if latest.exists():
             if sha256_file(latest) != json.loads(latest.with_suffix('.json').read_text())['sha256']:
                 raise ValueError('Checkpoint checksum mismatch')
             state = torch.load(latest, map_location='cuda', weights_only=True)
             validate_checkpoint(state, cfg, binding)
+            previous_seconds = state.get('training_seconds',0.)
             with torch.no_grad():
                 a.basis.copy_(state['basis'])
                 if cfg['training_mode'] == 'static': static.copy_(state['static'])
@@ -94,7 +95,9 @@ def train(name, seed=11, presentations=1024, debug=False):
             from motionttt.tracking.experiment_log import ExperimentLogger
             logger = ExperimentLogger(directory, cfg, mode='online', project='MotionTTT', entity='zihao-wu', run_id=f'pose-v3-{name}-{seed}-{presentations}')
         start = time.perf_counter()
-        for step in range(begin, presentations):
+        updates = sum(t['optimizer_updated'] for t in trace)
+        for step in range(begin, cfg['max_attempts']):
+            if updates >= presentations: break
             row = items[order[step]]; optimizer.zero_grad(set_to_none=True)
             reason = row.get('reason') if row['status'] == 'input_failure' else None
             loss = None; inner = []; norm = 0.; updated = False
@@ -113,35 +116,39 @@ def train(name, seed=11, presentations=1024, debug=False):
                         if any(v.grad is None or not torch.isfinite(v.grad).all() for v in params):
                             raise FloatingPointError('Missing/nonfinite offline outer gradient')
                         norm = float(torch.nn.utils.clip_grad_norm_(params, cfg['outer_clip']))
-                        optimizer.step(); updated = True
+                        optimizer.step(); updated = True; updates += 1
                         if any(not torch.isfinite(v).all() for v in params):
                             raise FloatingPointError('Nonfinite trained parameter')
                     except InvalidObservationGeometry as exc:
                         reason = str(exc)
                 del ep, cache, gt, mask
-            record = dict(step=step+1, condition_id=row['job']['id'], loss_m=float(loss.detach()) if loss is not None else None,
+            record = dict(step=step+1, effective_updates=updates, condition_id=row['job']['id'], loss_m=float(loss.detach()) if loss is not None else None,
                           outer_gradient_norm=norm, optimizer_updated=updated, no_update_reason=reason,
                           basis_relative_change=float((a.basis.detach()-initial).norm()/initial.norm()), inner=inner)
             trace.append(record)
             if logger: logger.log({k:v for k,v in record.items() if isinstance(v,(float,int))}, step+1)
             print(name, step+1, record['loss_m'], norm, updated, flush=True)
-            if (step+1)%32 == 0 or step+1 == presentations or step+1 == 256:
+            if (step+1)%32 == 0 or (updated and (updates % 32 == 0 or updates == presentations)):
                 state = dict(config=cfg, binding=binding, step=step+1, basis=a.basis.detach().cpu(),
                              static=None if cfg['training_mode']=='meta' else static.detach().cpu(), optimizer=optimizer.state_dict(),
-                             trace=trace, torch_rng=torch.get_rng_state(), cuda_rng=torch.cuda.get_rng_state())
+                             trace=trace, training_seconds=previous_seconds+time.perf_counter()-start, torch_rng=torch.get_rng_state(), cuda_rng=torch.cuda.get_rng_state())
                 tmp = latest.with_suffix('.partial'); torch.save(state, tmp); tmp.replace(latest)
                 write(latest.with_suffix('.json'), dict(sha256=sha256_file(latest), step=step+1))
-                if step+1 == presentations:
+                if updates == presentations:
                     torch.save(state, directory / 'final.pt')
             if loss is not None: del loss
             if 'weight' in locals(): del weight
             if 'pred' in locals(): del pred
+        if updates != presentations:
+            raise RuntimeError(f'Effective update budget incomplete: {updates}/{presentations}; {len(trace)} attempts')
+        if not (directory/'final.pt').exists():
+            torch.save(state, directory/'final.pt')
         if not all(torch.equal(v.detach().cpu(), frozen[n,k]) for n,net in networks.items() for k,v in net.named_parameters()):
             raise RuntimeError('Frozen backbone changed during outer training')
         write(directory / 'receipt.json', dict(complete=True, debug_only=debug, config=cfg, binding=binding,
-              optimizer_updates=sum(t['optimizer_updated'] for t in trace), presentations=presentations,
+              optimizer_updates=updates, presentations=len(trace), requested_optimizer_updates=presentations,
               checkpoint_sha256=sha256_file(directory / 'final.pt'), trace=trace, frozen_backbone_unchanged=True,
-              seconds=time.perf_counter()-start, peak_memory_gib=torch.cuda.max_memory_allocated()/2**30))
+              seconds=previous_seconds+time.perf_counter()-start, resumed_this_invocation=begin>0, peak_memory_gib=torch.cuda.max_memory_allocated()/2**30))
         if logger: logger.close()
         a.close()
     return directory / 'final.pt'

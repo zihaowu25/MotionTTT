@@ -35,7 +35,7 @@ def digest(value):
 def source_files():
     files = list((ROOT / 'motionttt/pose_recovery').glob('*.py'))
     files += list((ROOT / 'motionttt/ttt').glob('*.py'))
-    files += [ROOT / p for p in ('scripts/occluded_pose_ttt.py', 'scripts/prepare_paper_ttt.py',
+    files += [ROOT / p for p in ('scripts/occluded_pose_ttt.py', 'scripts/run_pose_formal_experiments.py', 'scripts/prepare_paper_ttt.py',
               'motionttt/backbones/diffusion_adapter.py', 'motionttt/observations/raster_occlusion.py',
               'motionttt/backbones/body_export.py', 'motionttt/backbones/external_mesh_provider.py',
               'motionttt/backbones/external_rgb_extractor.py', 'motionttt/workflow.py',
@@ -47,7 +47,11 @@ def gate():
     plan = json.loads((OUT / 'plan.json').read_text())
     if plan['source_files'] != source_files():
         raise ValueError('Source binding changed: create an explicit new run/version')
-    for key, path in [('frontend_sha256', OUT / 'frontend.json'), ('design_sha256', ROOT / 'skills/060_20261007_occluded_pose_ttt_paper_design.md')]:
+    design = OUT / 'protocol/design_bound.txt' if plan.get('protocol_snapshots') else ROOT / 'skills/060_20261007_occluded_pose_ttt_paper_design.md'
+    bindings = [('frontend_sha256', OUT / 'frontend.json'), ('design_sha256', design)]
+    if plan.get('experiment_sha256'):
+        bindings.append(('experiment_sha256', OUT / 'protocol/experiment_bound.txt'))
+    for key, path in bindings:
         if sha256_file(path) != plan[key]:
             raise ValueError(f'Protocol binding changed: {key}')
     return plan
@@ -62,9 +66,10 @@ def config(name, seed=11, presentations=1024):
                'similarity_varied': ('similarity', 'varied'),
                'translation_varied': ('translation', 'varied'),
                'full2d_varied': ('full2d', 'varied'),
-               'static_varied': ('similarity', 'varied')}
+               'static_varied': ('similarity', 'varied'),
+               'static_historical': ('similarity', 'historical')}
     mode, policy = choices[name]
-    return dict(name=name, seed=seed, presentations=presentations, loss_mode=mode,
+    return dict(name=name, seed=seed, presentations=presentations, budget_unit='effective_optimizer_updates', max_attempts=20*presentations, loss_mode=mode,
                 episode_policy=policy, training_mode='static' if name.startswith('static') else 'meta',
                 rank=96, basis_seed=20261005, inner_steps=3, inner_lr=.006968142606265848,
                 inner_clip=None, outer_lr=3e-4, outer_clip=1., chunk_size=2,

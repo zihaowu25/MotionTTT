@@ -12,7 +12,7 @@ def main():
     parser.add_argument('--debug',action='store_true')
     parser.add_argument('--run-id',help='Separate immutable preparation/run directory, e.g. formal_v1')
     parser.add_argument('--rank',type=int,default=0);parser.add_argument('--workers',type=int,default=1)
-    parser.add_argument('--name',choices=['similarity_historical','translation_historical','full2d_historical','similarity_varied','translation_varied','full2d_varied','static_varied'],default='similarity_varied')
+    parser.add_argument('--name',choices=['similarity_historical','translation_historical','full2d_historical','similarity_varied','translation_varied','full2d_varied','static_varied','static_historical'],default='similarity_varied')
     parser.add_argument('--seed',type=int,default=11);parser.add_argument('--presentations',type=int,default=1024)
     parser.add_argument('--checkpoint',type=Path)
     x = parser.parse_args()

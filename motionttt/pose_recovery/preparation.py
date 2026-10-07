@@ -28,7 +28,7 @@ def plan(debug=False):
     jobs = []
     for ordinal, row in enumerate(sorted(selected, key=lambda r: digest(r['job']['id']))):
         for policy in ('historical', 'varied'):
-            j = dict(row['job'], policy=policy, id=row['job']['id']+'_'+policy)
+            j = dict(row['job'], policy=policy, id=row['job']['id']+'_'+policy, support_draw_seed=[11,29,47][ordinal % 3])
             rng = np.random.default_rng(int(digest(j['id'])[:16], 16))
             j['deployment_geometry'] = 'capsule' if policy == 'historical' else str(rng.choice(['capsule', 'screen']))
             j['duration'] = 1. if policy == 'historical' else float(rng.choice([.5, 1., 2.]))
@@ -43,9 +43,14 @@ def plan(debug=False):
     labels = json.loads((OLD / 'offline_labels.json').read_text())
     ids = {j['row']['candidate_id'] for j in jobs}
     write(OUT / 'offline_labels.json', {k: v for k, v in labels.items() if k in ids})
-    write(OUT / 'plan.json', dict(version='occluded_pose_ttt_v3', debug_only=debug, jobs=jobs,
+    (OUT / 'protocol').mkdir(parents=True, exist_ok=True)
+    for source, target in [('skills/060_20261007_occluded_pose_ttt_paper_design.md','design_bound.txt'),('skills/experiment.md','experiment_bound.txt')]:
+        (OUT / 'protocol' / target).write_bytes((ROOT / source).read_bytes())
+    write(OUT / 'plan.json', dict(version='occluded_pose_ttt_formal_v1', debug_only=debug, jobs=jobs,
           source_files=source_files(), frontend_sha256=sha256_file(OUT / 'frontend.json'),
-          design_sha256=sha256_file(ROOT / 'skills/060_20261007_occluded_pose_ttt_paper_design.md'),
+          design_sha256=sha256_file(OUT / 'protocol/design_bound.txt'),
+          experiment_sha256=sha256_file(OUT / 'protocol/experiment_bound.txt'), protocol_snapshots=True,
+          support_seed_rule='11/29/47 balanced by SHA-sorted original conditions; same assignment across policies',
           old_index_sha256=sha256_file(OLD / 'episode_index.json'), labels_read_by_preparation=False,
           geometry_draws='deployment and supports independently seeded', duration_distribution=[.5, 1., 2.],
           seeds=[11, 29, 47], sampling_steps=50, tf32=False, backbone=backbone_binding(), no_new_unseen_test_claim=True))
@@ -120,7 +125,7 @@ def worker(rank=0, workers=8):
                 supports = []; details = []; fallback = None
                 try:
                     for i, seconds in enumerate(durations):
-                        S, M, info = raster(deployed, O, parts, pid, seconds, seed+100+i*997, job['support_geometry'][i])
+                        S, M, info = raster(deployed, O, parts, pid, seconds, seed+job['support_draw_seed']+100+i*997, job['support_geometry'][i])
                         fresh = task(deployed, a.provider, extractor, proposals, O & ~M, D | S, seed+1000+i, settings)
                         supports.append(RecoveryTask(fresh, M)); save_mask(folder / f'support_{i}.npz', S)
                         details.append(dict(info, path=str(folder / f'support_{i}.npz'),
