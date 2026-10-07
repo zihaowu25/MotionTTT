@@ -22,7 +22,7 @@ def summarize():
                         if field=='hidden_pve_mm':tails.append(change < -5)
                     if len(changes)==3:groups[row['source_group']].append(np.mean(changes))
                 values=np.array([np.mean(v) for _,v in sorted(groups.items())]);rng=np.random.default_rng(20261007);bootstrap=rng.choice(values,(10000,len(values))).mean(1)
-                entry[field]={'gain':float(values.mean()),'ci95':np.quantile(bootstrap,[.025,.975]).tolist(),'sources':len(values),'source_positive_fraction':float((values>0).mean()),'per_basis_gain':{str(s):float(np.mean([np.mean(v) for v in seedgroups[s].values()])) for s in BASIS_SEEDS},'sign_positive':sum(values>0),'sign_negative':sum(values<0)}
+                entry[field]={'gain':float(values.mean()),'ci95':np.quantile(bootstrap,[.025,.975]).tolist(),'sources':len(values),'source_positive_fraction':float((values>0).mean()),'per_basis_gain':{str(s):float(np.mean([np.mean(v) for v in seedgroups[s].values()])) for s in BASIS_SEEDS},'sign_positive':int((values>0).sum()),'sign_negative':int((values<0).sum())}
                 if tails:entry[field]['paired_worse_than_5mm_fraction']=float(np.mean(tails))
             result['comparisons'][key]=entry
     write(OUT/'evaluation/development/paired_basis_controls.json',result);print(json.dumps(result,indent=2))
