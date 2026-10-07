@@ -25,7 +25,7 @@ def render(row,candidate):
     torch.set_num_threads(1);ident=row['job']['id'];ep,_=original_inputs(row,'cpu');obs=load_observation_bundle(row['job']['row']['observations']);D=load_mask(Path(row['bank']).parent/'deployment.npz');labels=json.loads((OLD/'offline_labels.json').read_text());label=labels[row['job']['row']['candidate_id']];gtfile=Path(label['labels']).parent.parent/'full_labels'/Path(label['labels']).name
     assert sha256_file(gtfile)==json.loads(gtfile.with_suffix('.json').read_text())['sha256']
     with np.load(gtfile,allow_pickle=False) as z:vertices={'GT':z['vertices_world']};faces=z['faces'];assert np.array_equal(z['frame_ids'],ep.targets.frame_ids.numpy())
-    display=['B0','M0','T2','O2_time_budget',candidate,'GT'];body_binding={}
+    names,selected=selection();uv_ref=next(n for n in names if n.startswith('uv_pairs_') and '_b20261005_' in n);COLORS['UV_pairs']=COLORS['T2'];display=['B0','M0',uv_ref,'O2_time_budget',candidate,'GT'];body_binding={}
     for name in display[:-1]:
         path=OUT/'body_predictions'/ident/(name+'.npz');r=json.loads(path.with_suffix('.json').read_text());assert sha256_file(path)==r['sha256'];body_binding[name]=r['sha256']
         with np.load(path,allow_pickle=False) as z:vertices[name]=z['vertices_world'];assert np.array_equal(z['faces'],faces)
@@ -35,7 +35,7 @@ def render(row,candidate):
     for t,path in enumerate(obs.rgb_paths):
         source=cv2.imread(str(path));assert source is not None;rgb=cv2.cvtColor(source,cv2.COLOR_BGR2RGB);rgb[D[t]]=0;panels=[tile(rgb,f'input f{t} {times[t]:.2f}s')]
         for name in display:
-            key='candidate' if name==candidate else name;panels.append(tile(raster(rgb,vertices[name][t],faces,K[t],T[t],COLORS[key]),key))
+            key='candidate' if name==candidate else 'UV_pairs' if name==uv_ref else name;panels.append(tile(raster(rgb,vertices[name][t],faces,K[t],T[t],COLORS[key]),key))
         camera_page=np.concatenate(panels,1);writers['paired_camera'].write(cv2.cvtColor(camera_page,cv2.COLOR_RGB2BGR))
         world_rows=[]
         for axes,title in [((0,1),'front X/-Y up'),((2,1),'side Z/-Y up')]:
