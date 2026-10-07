@@ -10,12 +10,16 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('stage',choices=['plan','infer']);parser.add_argument('--run-id',required=True);parser.add_argument('--steps',type=int,choices=[100,200],required=True);parser.add_argument('--rank',type=int,default=0);parser.add_argument('--workers',type=int,default=8);parser.add_argument('--debug',action='store_true');x=parser.parse_args()
     if not 0<=x.rank<x.workers:raise ValueError('Invalid shard')
     os.environ['MOTIONTTT_POSE_RUN']=x.run_id
+    if x.stage=='infer':
+        import motionttt.data.clip_dataset as clips
+        def forbidden(*args,**kwargs):raise RuntimeError('Body-label access forbidden during control inference')
+        clips.load_motion_labels=forbidden
     from motionttt.pose_recovery.runtime import OUT,gate,write,adapter,rows
     from motionttt.ttt.inputs import load_inputs,save_prediction
     from motionttt.backbones.body_export import BodyExporter
     p=gate()
     if p['debug_only']!=x.debug:raise ValueError('Debug scope mismatch')
-    name=f'world_steps_{x.steps}_v2';folder=OUT/'training'/name;checkpoint=folder/'final.pt'
+    name=f'world_steps_{x.steps}_v3';folder=OUT/'training'/name;checkpoint=folder/'final.pt'
     binding=dict(plan_sha256=sha256_file(OUT/'plan.json'),index_sha256=sha256_file(OUT/'episode_index.json'),control_script_sha256=sha256_file(Path(__file__)))
     cfg=dict(name=name,world_sampling_steps=x.steps,camera_sampling_steps=50,fast_weight_updates=0,training_mode='none',zero_noise=True,fp32=True,tf32=False,guidance='unchanged native deployment guidance',root_policy='same-input frozen 50-step B0')
     if x.stage=='plan':
@@ -31,7 +35,7 @@ def main():
     exporter=BodyExporter(a.provider.upstream_root,ROOT/'assets')
     for row in rows(None,False)[x.rank::x.workers]:
         dest=OUT/'predictions'/name/row['job']['id'];dest.mkdir(parents=True,exist_ok=True);rp=dest/'receipt.json'
-        common=dict(complete=True,labels_read=False,checkpoint_sha256=receipt['checkpoint_sha256'],bank_sha256=row.get('bank_sha256'),plan_sha256=binding['plan_sha256'],config=cfg,debug_only=x.debug,control_script_sha256=binding['control_script_sha256'])
+        common=dict(complete=True,labels_read=False,checkpoint_sha256=receipt['checkpoint_sha256'],bank_sha256=row.get('bank_sha256'),plan_sha256=binding['plan_sha256'],config=cfg,debug_only=x.debug,control_script_sha256=binding['control_script_sha256'],body_label_loader_disabled=True)
         if rp.exists():
             previous=json.loads(rp.read_text())
             if any(previous[k]!=common[k] for k in common):raise ValueError('Control resume binding mismatch')
