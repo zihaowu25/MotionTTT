@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import numpy as np,torch
 from motionttt.motion_evidence.runtime import OUT,plan,inputs,teacher
-from motionttt.motion_evidence.losses import loss,masks,LAG
+from motionttt.motion_evidence.losses import loss,masks,LAG,target_output_rms
 from motionttt.expansion.common import adapter,OLD,write,sha256_file
 from motionttt.data.clip_dataset import load_motion_labels
 from motionttt.ttt.sampling import sample_support,decode_fixed_root
@@ -26,6 +26,11 @@ def worker(rank,workers):
             try:
                 value,_=loss(a,cache,ep,w,t,mode);grads[mode]=torch.autograd.grad(value,w)[0].detach()
             except ValueError as e:record['gradients'][mode]={'unavailable':str(e)}
+        cal=json.loads((OUT/'calibration/summary.json').read_text())['variants'];locked=json.loads((OUT/'calibration/locked_rates.json').read_text())['multipliers'];record['actual_single_step_output_rms_mm']={}
+        for mode in ('uv','uv_pairs','delta'):
+            if mode in grads:
+                lr=cal[mode+'_b20261005']['calibrated_lr']
+                record['actual_single_step_output_rms_mm'][mode]={'calibrated':target_output_rms(a,cache,ep,-lr*grads[mode]),'locked':target_output_rms(a,cache,ep,-lr*locked[mode]*grads[mode])}
         for mode in ('delta','pose'):
             values=[]
             for i,support in enumerate(ep.support):
