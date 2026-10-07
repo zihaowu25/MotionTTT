@@ -13,7 +13,7 @@ from motionttt.losses.observation_recovery import project_world
 
 def worker(rank,workers):
     p=plan();source=Path(__file__);phase=OUT/'offline_directions'/'phase.json'
-    binding={'source_sha256':sha256_file(source),'plan_sha256':sha256_file(OUT/'plan.json'),'deployable':False,'GT_only_offline':True,'full_gradient_steps':50,'rows':[r['job']['id'] for r in p['offline_direction_cases']]}
+    binding={'source_sha256':sha256_file(source),'control_source_sha256':sha256_file(source.with_name('motion_difference_controls_v2.py')),'plan_sha256':sha256_file(OUT/'plan.json'),'deployable':False,'GT_only_offline':True,'full_gradient_steps':50,'rows':[r['job']['id'] for r in p['offline_direction_cases']]}
     if phase.exists():assert json.loads(phase.read_text())==binding
     else:write(phase,binding)
     labels=json.loads((OLD/'offline_labels.json').read_text())

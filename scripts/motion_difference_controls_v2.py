@@ -32,13 +32,16 @@ def loss(adapter,cache,ep,weight,teacher,mode='delta',chunk=2):
                 if not pairs.any():raise InvalidObservationGeometry('No reliable masked lag5 pairs')
                 target=targets
                 if mode=='shuffle_delta':
-                    target=targets.clone()
+                    observed=pairs.detach().cpu().numpy()
+                    mapping=np.broadcast_to(np.arange(len(targets))[:,None],observed.shape).copy()
                     for joint in range(pairs.shape[1]):
-                        indices=torch.where(pairs[:,joint])[0]
+                        indices=np.flatnonzero(observed[:,joint])
                         if len(indices)>1:
                             generator=torch.Generator(device='cpu').manual_seed(20261007+joint)
-                            permutation=torch.randperm(len(indices),generator=generator).to(indices.device)
-                            target[indices,joint]=targets[indices[permutation],joint]
+                            permutation=torch.randperm(len(indices),generator=generator).numpy()
+                            mapping[indices,joint]=indices[permutation]
+                    indices=torch.as_tensor(mapping,device=targets.device)
+                    target=torch.gather(targets,0,indices[:,:,None].expand(-1,-1,3))
                 residual=(pred.centered_mesh[LAG:]-pred.centered_mesh[:-LAG])-target
                 value=(torch.sqrt(residual.square().sum(-1)+1e-6)-.001)[pairs].mean()
                 diag={'pairs':int(pairs.sum()),'endpoints':int(endpoints.sum()),'units':'meters','lag_frames':LAG}
