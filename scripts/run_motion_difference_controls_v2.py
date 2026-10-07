@@ -8,7 +8,7 @@ def save():state['updated_unix']=time.time();write(status,state)
 try:
     plan()
     for i in range(8):
-        f=(OUT/'logs'/f'control_v2_{i}.log').open('a');env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(i),OMP_NUM_THREADS='2',OPENBLAS_NUM_THREADS='1',PYTHONUNBUFFERED='1');p=subprocess.Popen([str(ROOT/'assets/environments/pilot/bin/python'),'-c',f'import motion_difference_controls_v2 as m;m.worker({i},8)'],cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT);jobs.append((i,p,f));state['jobs'][str(i)]={'pid':p.pid,'exit':None}
+        f=(OUT/'logs'/f'control_v2_{i}.log').open('a');env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(i),OMP_NUM_THREADS='2',OPENBLAS_NUM_THREADS='1',PYTHONUNBUFFERED='1',PYTHONPATH=str(ROOT/'scripts')+os.pathsep+str(ROOT));p=subprocess.Popen([str(ROOT/'assets/environments/pilot/bin/python'),'-c',f'import motion_difference_controls_v2 as m;m.worker({i},8)'],cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT);jobs.append((i,p,f));state['jobs'][str(i)]={'pid':p.pid,'exit':None}
     save()
     while any(p.poll() is None for _,p,_ in jobs):
         for i,p,_ in jobs:

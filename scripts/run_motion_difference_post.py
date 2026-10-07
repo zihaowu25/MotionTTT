@@ -9,7 +9,7 @@ def save():state['updated_unix']=time.time();write(status,state)
 def task(key,code,workers=1):
     state['stage']=key;save();jobs=[]
     for rank in range(workers):
-        env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(rank),OMP_NUM_THREADS='2',OPENBLAS_NUM_THREADS='1',PYTHONUNBUFFERED='1');f=(OUT/'logs'/f'post_{key}_{rank}.log').open('a');command=code.replace('RANK',str(rank)).replace('WORKERS',str(workers));p=subprocess.Popen([str(PYTHON),'-c',command],env=env,cwd=ROOT,stdout=f,stderr=subprocess.STDOUT);jobs.append((rank,p,f));state['jobs'][f'{key}_{rank}']={'pid':p.pid,'exit':None}
+        env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(rank),OMP_NUM_THREADS='2',OPENBLAS_NUM_THREADS='1',PYTHONUNBUFFERED='1',PYTHONPATH=str(ROOT/'scripts')+os.pathsep+str(ROOT));f=(OUT/'logs'/f'post_{key}_{rank}.log').open('a');command=code.replace('RANK',str(rank)).replace('WORKERS',str(workers));p=subprocess.Popen([str(PYTHON),'-c',command],env=env,cwd=ROOT,stdout=f,stderr=subprocess.STDOUT);jobs.append((rank,p,f));state['jobs'][f'{key}_{rank}']={'pid':p.pid,'exit':None}
     save()
     try:
         while any(p.poll() is None for _,p,_ in jobs):
