@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 import numpy as np,torch
 from motionttt.motion_evidence.runtime import OUT,plan,inputs,teacher
-from motionttt.motion_evidence.losses import loss,masks,LAG,target_output_rms
+from motionttt.motion_evidence.losses import masks,LAG,target_output_rms
+from motion_difference_controls_v2 import loss
 from motionttt.expansion.common import adapter,OLD,write,sha256_file
 from motionttt.data.clip_dataset import load_motion_labels
 from motionttt.ttt.sampling import sample_support,decode_fixed_root
