@@ -13,7 +13,7 @@ def main():
     for rel in paths:
         p=OUT/rel;table.add_data(rel,sha256_file(p),p.read_text())
     run.log({'evidence':table})
-    for path in (OUT/'figures').glob('*.png'):
+    for path in (OUT/'report/figures').glob('*.png'):
         run.log({'figures/'+path.stem:wandb.Image(str(path))})
     run_dir=str(run.dir);run.finish()
     write(OUT/'wandb_final_receipt.json',{'run_id':'ttt-expansion-v1-negative-20261007','offline_directory':str(__import__('pathlib').Path(run_dir).parent),'synced':False,'numerical_branch_complete':True,'continuous_video_review_complete':False})
