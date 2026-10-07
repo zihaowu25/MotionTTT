@@ -22,15 +22,15 @@ def worker(rank,workers):
         ep,cache=inputs(row);t,tsha=teacher(row);entry=labels[row['job']['row']['candidate_id']];assert sha256_file(entry['labels'])==entry['labels_sha256'];lab=load_motion_labels(entry['labels'],ep.targets.frame_ids.cpu()).to('cuda');gt=lab.mesh_world-lab.root_world[:,None]
         valid=lab.label_valid&ep.targets.frame_valid[:,None];uv,_,legal=project_world(lab.mesh_world,ep.targets);hidden=points_in_raster(uv,load_mask(Path(row['bank']).parent/'deployment.npz'))&valid&legal
         a=adapter();w=a.initial_weight();grads={};record={'id':row['job']['id'],'source_group':row['job']['source_group'],'deployable':False,'GT_only_offline':True,'same_full50_chain':True,'teacher_sha256':tsha,'labels_sha256':entry['labels_sha256'],'gradients':{},'teacher_error':[]}
-        for mode in ('uv','uv_pairs','delta'):
+        for mode in ('uv','uv_pairs','delta','zero_delta','shuffle_delta'):
             try:
                 value,_=loss(a,cache,ep,w,t,mode);grads[mode]=torch.autograd.grad(value,w)[0].detach()
             except ValueError as e:record['gradients'][mode]={'unavailable':str(e)}
         cal=json.loads((OUT/'calibration/summary.json').read_text())['variants'];locked=json.loads((OUT/'calibration/locked_rates.json').read_text())['multipliers'];record['actual_single_step_output_rms_mm']={}
-        for mode in ('uv','uv_pairs','delta'):
+        for mode in ('uv','uv_pairs','delta','zero_delta','shuffle_delta'):
             if mode in grads:
-                lr=cal[mode+'_b20261005']['calibrated_lr']
-                record['actual_single_step_output_rms_mm'][mode]={'calibrated':target_output_rms(a,cache,ep,-lr*grads[mode]),'locked':target_output_rms(a,cache,ep,-lr*locked[mode]*grads[mode])}
+                key=mode if mode in ('uv','uv_pairs','delta') else 'delta';lr=cal[key+'_b20261005']['calibrated_lr']
+                record['actual_single_step_output_rms_mm'][mode]={'calibrated':target_output_rms(a,cache,ep,-lr*grads[mode]),'locked':target_output_rms(a,cache,ep,-lr*locked[key]*grads[mode])}
         for mode in ('delta','pose'):
             values=[]
             for i,support in enumerate(ep.support):
@@ -50,7 +50,7 @@ def worker(rank,workers):
 
 def summarize():
     files=list((OUT/'offline_directions').glob('case_*.json'));records=[json.loads(f.read_text()) for f in files];summary={'conditions':len(records),'sources':len(set(r['source_group'] for r in records)),'GT_only_offline':True,'full_gradient_steps':50,'modes':{}}
-    for mode in ('uv','uv_pairs','delta','accurate_support_delta','accurate_support_pose'):
+    for mode in ('uv','uv_pairs','delta','zero_delta','shuffle_delta','accurate_support_delta','accurate_support_pose'):
         item={}
         for ref in ('hidden_pose','hidden_velocity'):
             values=[r['gradients'][mode]['cosine_'+ref] for r in records if mode in r['gradients'] and r['gradients'][mode].get('cosine_'+ref) is not None]
