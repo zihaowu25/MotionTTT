@@ -12,7 +12,7 @@ def main():
     if not 0<=x.rank<x.workers:raise ValueError('Invalid shard')
     os.environ['MOTIONTTT_POSE_RUN']=x.run_id
     from motionttt.pose_recovery.runtime import OUT,gate,write,digest,adapter,rows
-    p=gate();folder=OUT/'diagnostics/gradient_transfer';selection_path=folder/'plan.json'
+    p=gate();folder=OUT/'diagnostics/gradient_transfer_v2';selection_path=folder/'plan.json'
     if x.stage=='plan':
         if selection_path.exists():raise FileExistsError('Diagnostic selection is immutable')
         sources=defaultdict(lambda:defaultdict(lambda:defaultdict(list)))
@@ -38,8 +38,9 @@ def main():
         pred=final_training_prediction(a,cache['final'],weight)
         return (torch.sqrt((pred.centered_mesh-gt).square().sum(-1)+1e-6)-.001)[mask].mean()
     def score(cache,weight,gt,mask):
-        with torch.no_grad():pred=final_training_prediction(a,cache['final'],weight)
-        return float(torch.linalg.vector_norm(pred.centered_mesh-gt,dim=-1)[mask].mean()*1000)
+        # Native guidance differentiates its clean state even for score-only sampling.
+        with torch.enable_grad():pred=final_training_prediction(a,cache['final'],weight)
+        return float(torch.linalg.vector_norm(pred.centered_mesh.detach()-gt,dim=-1)[mask].mean()*1000)
     for ident in selected['condition_ids'][x.rank::x.workers]:
         row=lookup[ident];dest=folder/c.parent.name/(ident+'.json');binding={'checkpoint_sha256':receipt['checkpoint_sha256'],'diagnostic_plan_sha256':sha256_file(selection_path),'bank_sha256':row.get('bank_sha256')}
         if dest.exists():assert json.loads(dest.read_text())['binding']==binding;continue
