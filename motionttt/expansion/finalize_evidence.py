@@ -1,5 +1,5 @@
 """Seal negative numerical branch; do not fabricate continuous media approval."""
-import json,time,html,collections
+import json,time,html,collections,sys
 from pathlib import Path
 import numpy as np
 from motionttt.expansion.common import OUT,ROOT,write,sha256_file,load_plan
@@ -9,8 +9,20 @@ def finalize():
     plan=load_plan()
     gates=json.loads((OUT/'E3/final_selection.json').read_text())
     assert not gates['promoted']
-    count=verify()
-    assert count==18158
+    if '--reuse-verified-audit' in sys.argv:
+        audit_path=OUT/'audit/result_bindings.json'
+        audit=json.loads(audit_path.read_text())
+        assert audit['passes'] and audit['core_plan_sha256']==sha256_file(OUT/'plan.json')
+        receipts=list((OUT/'predictions').glob('*/*/receipt.json'))
+        assert len(receipts)==audit['results']
+        assert all(p.stat().st_mtime<=audit['observed_at_unix'] for p in receipts)
+        count=audit['results']
+    else:
+        count=verify()
+    audit=json.loads((OUT/'audit/result_bindings.json').read_text())
+    predictions=sum(r['prediction_sha256'] is not None for r in audit['records'])
+    unavailable=sum(r['status']=='unavailable' for r in audit['records'])
+    assert count==18300 and predictions==18156 and unavailable==144
     assert json.loads((OUT/'telemetry_status.json').read_text())['complete']
     traces=[json.loads(p.read_text()) for p in (OUT/'trace_diagnostics').glob('*/*.json')]
     assert len(traces)==48 and all(x['same_final_output_as_sealed'] and not x['labels_read'] for x in traces)
@@ -53,7 +65,7 @@ def finalize():
         cards.append(f'<section><h2>{html.escape(ident)}</h2>'+''.join(media)+'</section>')
     gallery='<!doctype html><meta charset="utf-8"><title>MotionTTT 配对视频审核</title><style>body{font:16px system-ui;max-width:1500px;margin:24px auto;background:#eee}section{background:white;padding:20px;margin:20px 0}h2{overflow-wrap:anywhere}video{max-height:650px}</style><h1>TTT expansion v1：配对视频</h1><p>数值筛选没有晋级候选。本页的 candidate 为均值最好的诊断配置 distributed SGD5、基底20261005，不是通过验收的方法。12个预选案例+4个最差案例。96张边界联系图已实际查看；连续视频尚未观看，播放或导出本页不会自动批准审核。世界视图使用修正后 -Y 朝上版本。各面板同步，摄像机视频含 B0/M0/T2/O2/candidate/GT，世界视频不含T2。</p>'+''.join(cards)
     (OUT/'paired_video_review.html').write_text(gallery)
-    status={'date':'2026-10-07','numerical_branch_complete':True,'conditional_branch':'no_candidate_stop_training','promoted':[],'training_started':False,'fresh_source_testing_started':False,'sealed_results':count,'full_body_outputs':1008,'trace_cases':48,'boundary_sheets_actually_viewed':96,'paired_videos_exported':48,'continuous_video_actually_viewed':False,'full_plan_acceptance_complete':False,'pending':['continuous paired video visual review'],'core_plan_sha256':sha256_file(OUT/'plan.json'),'numerical_audit_sha256':sha256_file(OUT/'audit/result_bindings.json'),'visual_review_sha256':sha256_file(OUT/'visual_audit/review.json'),'method_effectiveness_confirmed':False}
+    status={'date':'2026-10-07','numerical_branch_complete':True,'conditional_branch':'no_candidate_stop_training','promoted':[],'training_started':False,'fresh_source_testing_started':False,'sealed_receipts':count,'sealed_predictions':predictions,'unavailable_receipts':unavailable,'telemetry_records':18158,'full_body_outputs':1008,'trace_cases':48,'boundary_sheets_actually_viewed':96,'paired_videos_exported':48,'continuous_video_actually_viewed':False,'full_plan_acceptance_complete':False,'pending':['continuous paired video visual review'],'core_plan_sha256':sha256_file(OUT/'plan.json'),'numerical_audit_sha256':sha256_file(OUT/'audit/result_bindings.json'),'visual_review_sha256':sha256_file(OUT/'visual_audit/review.json'),'method_effectiveness_confirmed':False}
     write(OUT/'final_evidence_status.json',status)
     print(json.dumps({'status':status,'trace_summary':summary},ensure_ascii=False,indent=2))
 
