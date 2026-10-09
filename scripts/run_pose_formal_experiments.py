@@ -27,7 +27,20 @@ def main():
                 if code is None:continue
                 log.close();exits[name]=code;f=logs/(name+'.process.json');rec=json.loads(f.read_text());rec.update(exit_code=code,finished_unix=time.time());write(f,rec);finished.append((name,child,log,gpu))
                 if code:
-                    status('failed',failed_job=name,exit_code=code,active_pids=[c.pid for _,c,_,_ in active if c.poll() is None]);raise RuntimeError(f'{name} failed: inspect {logs/(name+".log")}')
+                    cancelled=[]
+                    for other,proc,stream,card in active:
+                        if proc.poll() is None:proc.terminate()
+                    for other,proc,stream,card in active:
+                        if proc.poll() is None:
+                            try:proc.wait(timeout=10)
+                            except subprocess.TimeoutExpired:proc.kill();proc.wait()
+                        stream.close()
+                        record=json.loads((logs/(other+'.process.json')).read_text())
+                        record.update(exit_code=proc.returncode,finished_unix=time.time(),cancelled_after_peer_failure=other!=name)
+                        write(logs/(other+'.process.json'),record)
+                        if other!=name:cancelled.append(dict(name=other,pid=proc.pid,exit_code=proc.returncode))
+                    status('failed',failed_job=name,exit_code=code,active_pids=[],cancelled=cancelled)
+                    raise RuntimeError(f'{name} failed: inspect {logs/(name+".log")}')
             active=[j for j in active if j not in finished]
             write(OUT/'queue_status.json',dict(active=[dict(name=n,pid=c.pid,gpu=g) for n,c,_,g in active],pending=len(pending),exits=exits))
             if active:time.sleep(10)

@@ -93,7 +93,7 @@ def train(name, seed=11, presentations=1024, debug=False):
             torch.manual_seed(seed); torch.cuda.manual_seed_all(seed)
         if not debug:
             from motionttt.tracking.experiment_log import ExperimentLogger
-            logger = ExperimentLogger(directory, cfg, mode='online', project='MotionTTT', entity='zihao-wu', run_id=f'pose-v3-{name}-{seed}-{presentations}')
+            logger = ExperimentLogger(directory, cfg, mode='online', project='MotionTTT', entity='zihao-wu', run_id=f'pose-v3-{OUT.name}-{name}-{seed}-{presentations}')
         start = time.perf_counter()
         updates = sum(t['optimizer_updated'] for t in trace)
         for step in range(begin, cfg['max_attempts']):

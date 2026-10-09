@@ -73,7 +73,7 @@ def config(name, seed=11, presentations=1024):
                 episode_policy=policy, training_mode='static' if name.startswith('static') else 'meta',
                 rank=96, basis_seed=20261005, inner_steps=3, inner_lr=.006968142606265848,
                 inner_clip=None, outer_lr=3e-4, outer_clip=1., chunk_size=2,
-                sampling_steps=50, fp32=True, tf32=False, final_step_only=True,
+                guidance_norm_curvature_floor_m_s2=1e-6, guidance_norm_forward_and_first_gradient='exact native', sampling_steps=50, fp32=True, tf32=False, final_step_only=True,
                 fast_initialization='zero per video', full_second_order=not name.startswith('static'))
 
 

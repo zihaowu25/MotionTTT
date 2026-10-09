@@ -5,6 +5,7 @@ Those detaches are preserved; the remaining guidance graph is differentiated.
 Computing guidance independently prevents batch seams in its temporal jitter.
 """
 import torch
+from .guidance import finite_curvature_world_guidance
 
 def sample_support(adapter, caches, weight):
     if not caches:
@@ -19,7 +20,7 @@ def sample_support(adapter, caches, weight):
     if any(set(c['batch']) != keys for c in caches):
         raise ValueError('Condition contracts differ')
     batch = {k: torch.cat([c['batch'][k] for c in caches], 0) for k in keys}
-    guidance = [adapter.provider.model.ws_guidance(c['batch'], scale=list(adapter.provider.ws_guidance)) for c in caches]
+    guidance = [finite_curvature_world_guidance(adapter.provider.model.ws_guidance(c['batch'], scale=list(adapter.provider.ws_guidance))) for c in caches]
     length = lengths[0]
     state = torch.zeros(len(caches), length, 1788, device=adapter.provider.device)
     schedule = torch.linspace(process.steps()-1, 0, adapter.provider.steps+1).long()
