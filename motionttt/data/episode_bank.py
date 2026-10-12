@@ -1,5 +1,6 @@
 """Closed frozen episodes for resident training; learned encoder states are never cached."""
 from dataclasses import fields
+from motionttt.paths import rebase_dataset_references
 from pathlib import Path
 import os,torch,json
 from motionttt.contracts import PermittedContext,MotionProposal,MaskedTask,RecoveryTargets,RecoveryTask,Episode
@@ -20,6 +21,8 @@ def save_episode_bank(path,episode,metadata):
  p=Path(path);p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_suffix('.partial');torch.save(state,tmp);os.replace(tmp,p)
 def load_episode_bank(path,device='cpu',expected_metadata=None):
  state=torch.load(path,map_location='cpu',weights_only=True)
+ state['metadata']=rebase_dataset_references(state['metadata'])
+ if expected_metadata is not None:expected_metadata=rebase_dataset_references(expected_metadata)
  if state.get('schema_version')!=1 or state.get('contains_labels') is not False or state.get('learned_encoder_outputs_cached') is not False:raise ValueError('Unapproved episode bank')
  if expected_metadata is not None and json.loads(json.dumps(state['metadata'],sort_keys=True,allow_nan=False))!=json.loads(json.dumps(expected_metadata,sort_keys=True,allow_nan=False)):raise ValueError('Episode provenance mismatch')
  episode=Episode([RecoveryTask(restore_task(x['task']),x['target_mask']) for x in state['support']],restore_task(state['query']),restore_task(state['final']),RecoveryTargets(**state['targets']),state['H'],state['O'],state['V'],None).validate()

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+from motionttt.paths import rebase_dataset_references
 
 GROUP_KEYS = ("source_motion_id", "recording_id", "person_group_id", "camera_group_id")
 
@@ -23,7 +24,7 @@ def canonical_hash(value):
 
 
 def read_jsonl(path):
-    return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    return rebase_dataset_references([json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()])
 
 
 def write_jsonl(path, records, overwrite=False):

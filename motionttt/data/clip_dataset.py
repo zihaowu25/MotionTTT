@@ -8,6 +8,7 @@ import torch
 from torch.utils.data import Dataset
 
 from motionttt.contracts import ObservationBundle, MotionLabels
+from motionttt.paths import rebase_dataset_references
 from motionttt.data.manifests import read_jsonl, sha256_file, verify_disjoint_sources
 
 OBSERVATION_ARRAYS = (
@@ -71,8 +72,8 @@ def load_observation_bundle(path):
         values.update({
             name: str(arrays[name].item()) for name in ("clip_id", "person_id", "source_group")
         })
-        values["rgb_paths"] = tuple(str(x) for x in arrays["rgb_paths"].tolist())
-        values["metadata"] = json.loads(str(arrays["metadata_json"].item()))
+        values["rgb_paths"] = rebase_dataset_references(tuple(str(x) for x in arrays["rgb_paths"].tolist()))
+        values["metadata"] = rebase_dataset_references(json.loads(str(arrays["metadata_json"].item())))
     _assert_no_labels(values["metadata"])
     return ObservationBundle(**values).validate()
 

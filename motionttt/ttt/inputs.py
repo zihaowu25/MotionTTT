@@ -3,9 +3,11 @@ import json
 from pathlib import Path
 import torch
 from motionttt.runtime import sha256_file
+from motionttt.paths import rebase_dataset_references
 from motionttt.data.episode_bank import load_episode_bank
 
 def load_inputs(row,device='cuda'):
+    row=rebase_dataset_references(row)
     assert sha256_file(row['bank'])==row['bank_sha256']
     assert sha256_file(row['cache'])==row['cache_sha256']
     episode,_=load_episode_bank(row['bank'],device)

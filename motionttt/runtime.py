@@ -2,14 +2,15 @@
 from pathlib import Path
 import dataclasses,hashlib,json,os,subprocess,time
 import torch
+from motionttt.paths import rebase_dataset_references
 
 
 def load_config(path):
     path=Path(path)
-    if path.suffix==".json":return json.loads(path.read_text())
+    if path.suffix==".json":return rebase_dataset_references(json.loads(path.read_text()))
     if path.suffix in (".yaml",".yml"):
         import yaml
-        return yaml.safe_load(path.read_text())
+        return rebase_dataset_references(yaml.safe_load(path.read_text()))
     raise ValueError("Expected JSON or YAML configuration")
 
 
