@@ -4,7 +4,7 @@ import argparse,json,collections,statistics,sys
 import numpy as np
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from motionttt.data.manifests import sha256_file
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_formal_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_formal_v1')
 CONTROLS=['frozen','warmup_static','warmup_ttt','meta_static','meta_ttt']
 METRICS=['erased_region_centered_pve_mm','outside_erased_region_centered_pve_mm','centered_mpjpe_mm','relative_root_error_mm','root_error_mm']
 def summarize(out,split,lookup,banks):

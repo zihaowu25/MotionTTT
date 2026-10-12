@@ -8,7 +8,7 @@ import argparse, concurrent.futures, hashlib, json, os, shutil, tarfile, time
 import requests
 from huggingface_hub import get_token
 ROOT=Path(__file__).resolve().parents[1]
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM')
 REV='348c7f7c5eaf6665470c7ee0c4b73f1bdf7fb289'
 def digest(p):
  h=hashlib.sha256()

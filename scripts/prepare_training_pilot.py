@@ -13,7 +13,7 @@ from motionttt.data.scene_geometry import camera_from_scene_world,body_motion_re
 from motionttt.data.manifests import split_source_groups,write_jsonl,sha256_file
 from motionttt.data.clip_dataset import save_motion_labels
 from motionttt.contracts import MotionLabels
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_training_pilot_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_training_pilot_v1')
 ASSET=ROOT/'assets/preparation/training_pilot_v1'
 def js(p,v):
  p=Path(p);p.parent.mkdir(parents=True,exist_ok=True);q=p.with_suffix('.tmp');q.write_text(json.dumps(v,indent=2,allow_nan=False)+'\n');q.replace(p)

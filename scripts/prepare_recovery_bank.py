@@ -15,7 +15,7 @@ from motionttt.observations.pixel_occlusion import rectangle_at
 from motionttt.contracts import Episode
 from motionttt.runtime import sha256_file
 BANK_ROOT=ROOT/'assets/cache/episodes/formal_recovery_v1'
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_formal_v1');OUT=ROOT/'assets/preparation/formal_recovery_v1'
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_formal_v1');OUT=ROOT/'assets/preparation/formal_recovery_v1'
 def js(p,x):
  p.parent.mkdir(parents=True,exist_ok=True);q=p.with_suffix('.tmp');q.write_text(json.dumps(x,indent=2,allow_nan=False)+'\n');q.replace(p)
 def unavailable_training_record(row,task_id,band,duration,seed,config_sha,reason,elapsed):

@@ -8,7 +8,7 @@ import argparse,json,os,subprocess,time,fcntl,sys,hashlib
 import signal
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from motionttt.runtime import sha256_file
-ROOT=Path(__file__).resolve().parents[1];DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_formal_v1');OUT=ROOT/'assets/runs/formal_recovery_v1';PYTHON=str(ROOT/'assets/environments/pilot/bin/python')
+ROOT=Path(__file__).resolve().parents[1];DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_formal_v1');OUT=ROOT/'assets/runs/formal_recovery_v1';PYTHON=str(ROOT/'assets/environments/pilot/bin/python')
 def js(p,x):
  p.parent.mkdir(parents=True,exist_ok=True);q=p.with_suffix('.tmp');q.write_text(json.dumps(x,indent=2,allow_nan=False)+'\n');q.replace(p)
 def free(gpus):

@@ -6,7 +6,7 @@ import cv2,numpy as np,torch,av
 from visualize_training_pilot import encode,project,tile,VIEW
 from motionttt.data.clip_dataset import load_observation_bundle,load_motion_labels
 from motionttt.inference.output import load_prediction
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_formal_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_formal_v1')
 ACCEPT=ROOT/'assets/runs/formal_recovery_v1/acceptance/test';OUT=ROOT/'assets/runs/formal_recovery_v1/visual_review'
 def main():
  torch.set_num_threads(2);OUT.mkdir(parents=True,exist_ok=True)

@@ -9,7 +9,7 @@ import diagnose_observation_geometry as geometry
 import validate_diffusion_adaptation as d
 from motionttt.observations.raster_occlusion import MASKER_VERSION
 OUT=ROOT/'assets/diagnostics/geometry_confirmation_v11'
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_confirmation_v2')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_confirmation_v2')
 ASSET=ROOT/'assets/preparation/confirmation_v2'
 DOC=ROOT/'skills/plan/046_20261005_geometry_confirmation_protocol.md'
 VARIANTS={'full2d':(20261005,'full',.00817050402017486),'translation':(20261005,'translation',.006508099022575809),'similarity_20261005':(20261005,'similarity',.006968142606265848),'similarity_20261006':(20261006,'similarity',.006968142606265848),'similarity_20261007':(20261007,'similarity',.006968142606265848)}

@@ -16,7 +16,7 @@ from motionttt.losses.observation_recovery import RecoveryLossConfig,project_wor
 from motionttt.evaluation.metrics import evaluate_prediction
 from motionttt.observations.pixel_occlusion import points_in_rectangles
 from motionttt.observations.extraction import FixedImageRectangle
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_training_pilot_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_training_pilot_v1')
 OUT=ROOT/'assets/runs/local_recovery_v2/acceptance'
 CONTROLS=[('frozen','frozen',None,0),('legacy_static','legacy',None,0),
  ('legacy_ttt_absolute','legacy','absolute',1.),('fixed_static','frozen',None,0),

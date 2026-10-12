@@ -10,7 +10,7 @@ sys.path.insert(0,str(ROOT))
 from motionttt.data.manifests import read_jsonl,write_jsonl,sha256_file,verify_disjoint_sources
 from motionttt.data.clip_dataset import load_observation_bundle,load_motion_labels,ClipDataset
 ASSET=ROOT/'assets/preparation/formal_v1'
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_formal_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_formal_v1')
 
 def save(path,value):
     path.parent.mkdir(parents=True,exist_ok=True)

@@ -8,7 +8,7 @@ from motionttt.workflow import read_experiment,cache_from_config,extractor_from_
 from motionttt.data.clip_dataset import load_observation_bundle
 from motionttt.data.episode_bank import save_episode_bank,load_episode_bank
 from motionttt.data.manifests import sha256_file
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_training_pilot_v1');ASSET=ROOT/'assets/preparation/training_pilot_v1'
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_training_pilot_v1');ASSET=ROOT/'assets/preparation/training_pilot_v1'
 class VerifiedCachedProvider:
  def __init__(self,fingerprint):
   self.value=fingerprint

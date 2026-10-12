@@ -9,7 +9,7 @@ from motionttt.workflow import read_experiment,provider_from_config,cache_from_c
 from motionttt.data.clip_dataset import save_observation_bundle,load_observation_bundle
 from motionttt.data.manifests import sha256_file
 from motionttt.observations.reliability import ReliabilityConfig,reliable_mask
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_training_pilot_v1');ASSET=ROOT/'assets/preparation/training_pilot_v1'
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_training_pilot_v1');ASSET=ROOT/'assets/preparation/training_pilot_v1'
 def write(p,v):p=Path(p);p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(v,indent=2,allow_nan=False)+'\n')
 def main():
  p=argparse.ArgumentParser();p.add_argument('--rank',type=int,required=True);p.add_argument('--workers',type=int,default=8);a=p.parse_args();torch.set_num_threads(2)

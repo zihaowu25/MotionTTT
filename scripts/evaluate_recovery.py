@@ -16,7 +16,7 @@ from motionttt.losses.observation_recovery import RecoveryLossConfig,project_wor
 from motionttt.evaluation.metrics import evaluate_prediction
 from motionttt.observations.pixel_occlusion import points_in_rectangles
 from motionttt.observations.extraction import FixedImageRectangle
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_formal_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_formal_v1')
 OUT=ROOT/'assets/runs/formal_recovery_v1/acceptance'
 CONTROLS=[('frozen','frozen',None,0),('warmup_static','frozen',None,0),('warmup_ttt','frozen','relative',1.),('meta_static','frozen',None,0),('meta_ttt','frozen','relative',1.)]
 def main():

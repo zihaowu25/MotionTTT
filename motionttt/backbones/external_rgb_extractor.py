@@ -601,7 +601,7 @@ class ExternalRGBFrontend:
         if not config.get("frame_root") or not config.get("temp_root"):
             raise ValueError("Declare classified frame_root in datasets and temp_root in assets")
         project_root = Path(__file__).resolve().parents[2]
-        dataset_root = Path(config.get("dataset_root", project_root.parent / "datasets")).resolve()
+        dataset_root = Path(config.get("dataset_root", project_root.parent / "datasets" / "MotionTTT")).resolve()
         assets_root = Path(config.get("assets_root", project_root / "assets")).resolve()
         if not Path(config["frame_root"]).resolve().is_relative_to(dataset_root):
             raise ValueError("Decoded RGB frames must be classified under the declared datasets root")

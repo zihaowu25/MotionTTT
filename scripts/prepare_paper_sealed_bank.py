@@ -6,7 +6,7 @@ import prepare_paper_ttt as prep
 from motionttt.runtime import sha256_file
 PARENT=prep.OUT
 OUT=ROOT/'assets/paper_evaluation/sealed_v3'
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_paper_sealed_v3')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_paper_sealed_v3')
 SOURCE_ASSET=ROOT/'assets/preparation/paper_sealed_v3'
 
 def configure():prep.OUT=OUT

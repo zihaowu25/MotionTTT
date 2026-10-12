@@ -7,7 +7,7 @@ from pathlib import Path
 import argparse,concurrent.futures,json,os,subprocess,sys,time
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'scripts'))
 from prepare_formal_sources import process
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM');OUT=ROOT/'assets/preparation/formal_v1';PYTHON=str(ROOT/'assets/environments/pilot/bin/python')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM');OUT=ROOT/'assets/preparation/formal_v1';PYTHON=str(ROOT/'assets/environments/pilot/bin/python')
 def save(x):
  p=OUT/'pipeline_status.json';q=p.with_suffix('.tmp');q.write_text(json.dumps(x,indent=2)+'\n');q.replace(p)
 def run(stage,commands):

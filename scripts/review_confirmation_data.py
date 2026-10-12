@@ -7,7 +7,7 @@ from motionttt.contracts import RecoveryTargets
 from motionttt.losses.observation_recovery import project_world
 from motionttt.runtime import sha256_file
 A=ROOT/'assets/preparation/confirmation_v2'
-D=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_confirmation_v2')
+D=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_confirmation_v2')
 def main():
  rows=[json.loads(x) for x in (D/'manifests/clips.jsonl').read_text().splitlines()];dest=A/'visual_audit';dest.mkdir(exist_ok=True);pages=[]
  for n,r in enumerate(rows,1):

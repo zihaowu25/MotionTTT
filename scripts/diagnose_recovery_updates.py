@@ -15,7 +15,7 @@ from motionttt.inference.adaptation import score_check
 from motionttt.observations.pixel_occlusion import points_in_rectangles
 from motionttt.observations.extraction import FixedImageRectangle
 from motionttt.runtime import sha256_file
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_formal_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_formal_v1')
 OUT=ROOT/'assets/diagnostics/recovery_bottleneck_v1'
 CONFIG=ROOT/'assets/runs/formal_recovery_v1/configs/meta.json'
 CKPT=ROOT/'assets/runs/formal_recovery_v1/meta8_geometry_v2/checkpoint.pt'

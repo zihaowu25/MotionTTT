@@ -9,7 +9,7 @@ from motionttt.data.clip_dataset import load_observation_bundle
 from motionttt.data.local_episodes import build_local_episode
 from motionttt.data.episode_bank import save_episode_bank,load_episode_bank
 from motionttt.runtime import sha256_file
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_training_pilot_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_training_pilot_v1')
 OUT=ROOT/'assets/preparation/local_recovery_v2'
 def main():
  p=argparse.ArgumentParser();p.add_argument('--rank',type=int,default=0);p.add_argument('--workers',type=int,default=8);p.add_argument('--limit',type=int);a=p.parse_args()

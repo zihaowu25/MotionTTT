@@ -19,7 +19,7 @@ from motionttt.observations.corruption import permitted_context
 from motionttt.backbones.proposal_cache import tensor_fingerprint
 from motionttt.ttt.support import missing_limb_and_duration
 OUT=ROOT/'assets/runs/paper_ttt_v2'
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared')
 
 def write(path,value):
  path=Path(path);path.parent.mkdir(parents=True,exist_ok=True);tmp=path.with_suffix('.partial');tmp.write_text(json.dumps(value,indent=2,sort_keys=True,allow_nan=False)+'\n');tmp.replace(path)

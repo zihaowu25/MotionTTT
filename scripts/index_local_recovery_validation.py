@@ -6,7 +6,7 @@ import torch
 from motionttt.data.episode_bank import load_episode_bank
 from motionttt.runtime import sha256_file
 from motionttt.data.manifests import verify_disjoint_sources
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_training_pilot_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_training_pilot_v1')
 def main():
  torch.set_num_threads(2);rows=[json.loads(x) for x in (DATA/'manifests/clips.jsonl').read_text().splitlines()];verify_disjoint_sources(rows);lookup={r['clip_id']:r for r in rows};expected=set()
  for i,row in enumerate(rows):

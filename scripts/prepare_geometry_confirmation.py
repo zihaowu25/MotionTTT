@@ -7,7 +7,7 @@ import prepare_formal_dataset as form
 import prepare_training_pilot as pipeline
 from motionttt.data.scene_geometry import body_motion_reference
 from motionttt.data.manifests import GROUP_KEYS,connected_source_groups,sha256_file,write_jsonl
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM')
 OUT=DATA/'prepared/motionttt_confirmation_v1'
 ASSET=ROOT/'assets/preparation/confirmation_v1'
 CFG=ASSET/'data_config.json'

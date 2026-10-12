@@ -11,7 +11,7 @@ import prepare_training_pilot as pipeline
 from motionttt.paths import ProjectPaths
 from motionttt.data.manifests import GROUP_KEYS,sha256_file,write_jsonl,read_jsonl,verify_disjoint_sources,connected_source_groups
 from motionttt.data.clip_dataset import save_observation_bundle,load_observation_bundle
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM')
 OUT=DATA/'prepared/motionttt_formal_v1';ASSET=ROOT/'assets/preparation/formal_v1';CFG=ROOT/'configs/data/bedlam_formal.json'
 def js(p,x):
  p=Path(p);p.parent.mkdir(parents=True,exist_ok=True);q=p.with_suffix(p.suffix+'.tmp');q.write_text(json.dumps(x,indent=2,allow_nan=False)+'\n');q.replace(p)

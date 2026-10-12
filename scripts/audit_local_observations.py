@@ -11,7 +11,7 @@ from motionttt.observations.pixel_occlusion import extract_local,points_in_recta
 from motionttt.observations.extraction import FixedImageRectangle
 from motionttt.contracts import RecoveryTargets
 from motionttt.losses.observation_recovery import project_world
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM/prepared/motionttt_training_pilot_v1')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM/prepared/motionttt_training_pilot_v1')
 NEW=DATA.parent/'motionttt_local_recovery_v2'
 def main():
  p=argparse.ArgumentParser();p.add_argument('--rank',type=int,default=0);p.add_argument('--workers',type=int,default=4);a=p.parse_args();torch.set_num_threads(2)

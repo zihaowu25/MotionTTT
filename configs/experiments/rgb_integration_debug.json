@@ -3,7 +3,7 @@
   "seed": 20261003,
   "diagnostic_only": true,
   "training": false,
-  "observations": "/kling_test/gen4/wuzihao08/datasets/MotionTTT-debug/real_rgb/dance_prefix12/observations/dance_prefix12.npz",
+  "observations": "/kling_test/gen4/wuzihao08/datasets/MotionTTT/MotionTTT-debug/real_rgb/dance_prefix12/observations/dance_prefix12.npz",
   "frontend_config": "/kling_test/gen4/wuzihao08/MotionTTT/configs/experiments/rgb_demo_debug.json",
   "output_root": "/kling_test/gen4/wuzihao08/MotionTTT/assets/outputs/rgb_integration_debug_v2",
   "provider": {

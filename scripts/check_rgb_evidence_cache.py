@@ -17,7 +17,7 @@ from motionttt.backbones.external_rgb_extractor import factory
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--frontend-config",default="configs/experiments/rgb_demo_debug.json")
-    parser.add_argument("--observations",default="/kling_test/gen4/wuzihao08/datasets/MotionTTT-debug/real_rgb/dance_prefix12/observations/dance_prefix12.npz")
+    parser.add_argument("--observations",default="/kling_test/gen4/wuzihao08/datasets/MotionTTT/MotionTTT-debug/real_rgb/dance_prefix12/observations/dance_prefix12.npz")
     parser.add_argument("--cache-root",default="assets/cache/extraction/evidence/real_rgb_cold_hot_20261003_v1")
     args=parser.parse_args()
     cache=Path(args.cache_root).resolve()

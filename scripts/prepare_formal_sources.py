@@ -10,7 +10,7 @@ from motionttt.data.bedlam import scene_groups
 from motionttt.data.manifests import sha256_file,write_jsonl
 from motionttt.paths import ProjectPaths
 from motionttt.data.motion_assets import ingest_motion_archive
-DATA=Path('/kling_test/gen4/wuzihao08/datasets/BEDLAM')
+DATA=Path('/kling_test/gen4/wuzihao08/datasets/MotionTTT/BEDLAM')
 OUT=DATA/'versions/formal_v1'
 def js(p,x):
  p.parent.mkdir(parents=True,exist_ok=True);q=p.with_suffix(p.suffix+'.tmp');q.write_text(json.dumps(x,indent=2)+'\n');q.replace(p)
