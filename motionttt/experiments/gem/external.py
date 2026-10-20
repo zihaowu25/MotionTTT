@@ -3,7 +3,7 @@
 This module does not import any 3D annotation reader. Known-camera chunks and
 full sequences share RGB, association hints, and frozen final-step parameters.
 """
-import argparse,json,time
+import argparse,json,time,gc
 from pathlib import Path
 from types import SimpleNamespace
 import cv2
@@ -194,7 +194,10 @@ def infer(model='fixed',rank=0,workers=1,track=None,limit=None):
                 with torch.no_grad():p=a.reconstruct(ep['final'],w)
                 if not all(torch.isfinite(x).all() for x in p['parameters'].values()):raise AdaptationFailure('Nonfinite adapted prediction')
             except (AdaptationFailure,torch.cuda.OutOfMemoryError) as exc:
-                failure=str(exc);torch.cuda.empty_cache()
+                failure=str(exc)
+                # Release the failed differentiation graph before the frozen
+                # fallback; an exception traceback otherwise keeps it alive.
+                exc.__traceback__=None;gc.collect();torch.cuda.empty_cache()
                 try:
                     with torch.no_grad():p=a.reconstruct(ep['final'],None)
                 except torch.cuda.OutOfMemoryError:
