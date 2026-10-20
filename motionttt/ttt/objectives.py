@@ -8,6 +8,9 @@ def aligned_recovery(uv, target, confidence, anchors, erased, image_size, mode='
         raise ValueError('Unsupported recovery objective')
     if (anchors & erased).any() or not erased.any():
         raise AdaptationFailure('Overlapping anchors/targets or no targets')
+    legal=torch.isfinite(target).all(-1)&(target>=0).all(-1)&(target<image_size[:,None]).all(-1)
+    if ((anchors|erased)&~legal).any():
+        raise AdaptationFailure('Recovery targets and anchors must lie inside the observed image')
     required = erased if mode == 'full2d' else erased | anchors
     if not torch.isfinite(uv[required]).all():
         raise AdaptationFailure('Invalid projection of a fixed target/anchor')

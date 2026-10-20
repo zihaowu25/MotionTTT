@@ -29,7 +29,7 @@ def run(rank=0,workers=1):
         criterion='train-only source-weighted hidden PVE, fixed final third step; calibrate each objective equally'))
     for row in chosen[rank::workers]:
         path=OUT/'calibration/records'/f"{row['job']['id']}.json"
-        dependency=['motionttt/experiments/gem/calibration.py','motionttt/experiments/gem/offline.py',
+        dependency=['motionttt/experiments/gem/calibration.py','motionttt/experiments/gem/offline.py','motionttt/experiments/gem/runtime.py',
             'motionttt/backbones/gem/adapter.py','motionttt/ttt/episodic.py','motionttt/ttt/objectives.py',
             'motionttt/ttt/fast_weights.py','configs/backbones/gem.json']
         binding=dict(sources={p:sha(ROOT/p) for p in dependency},geometry=geometry.binding,
@@ -78,5 +78,6 @@ def finalize():
     cfg=dict(inner_steps=3,inner_lr=best['similarity'],direct_inner_lr=best['full2d'],inner_clip=None,loss_mode='similarity',supports=2,
              reset_per_video=True,selection='fixed final step',sampling_steps=50)
     cfg['meta_precision']=json.loads((OUT/'protocol/training_precision.json').read_text())['chosen']
+    cfg['observation_view']='finite_in_frame_supervision_v2; native conditions unchanged'
     write(OUT/'protocol/online.json',cfg)
     write(OUT/'calibration/summary.json',dict(complete=True,total=len(records),usable=len(ready),means=means,chosen=best,labels='train only'))

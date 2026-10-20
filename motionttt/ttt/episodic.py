@@ -6,6 +6,33 @@ class AdaptationFailure(ValueError):
     pass
 
 
+def restrict_recovery_observations(episode):
+    """Immutable supervision view; leave all native RGB conditions unchanged.
+
+    A detector may confidently extrapolate a joint beyond the image. Such a
+    prediction can remain a native model condition, but cannot be a recovery
+    label or a visible alignment anchor.
+    """
+    if episode.get('contains_labels') is not False:
+        raise ValueError('Only label-free episodes can form an online view')
+    uv=episode['target_uv'];size=episode['image_size'][:,None]
+    legal=torch.isfinite(uv).all(-1)&torch.isfinite(episode['target_confidence'])
+    legal &= (uv>=0).all(-1)&(uv<size).all(-1)
+    visible=episode['reliable_visible']&legal
+    result=dict(episode,reliable_visible=visible,supports=[])
+    removed_targets=removed_anchors=0
+    for support in episode['supports']:
+        targets=support['target_mask']&visible;anchors=support['anchors']&visible
+        removed_targets+=int((support['target_mask']&~targets).sum())
+        removed_anchors+=int((support['anchors']&~anchors).sum())
+        result['supports'].append(dict(support,target_mask=targets,anchors=anchors))
+    result['observation_view']=dict(version='finite_in_frame_supervision_v2',
+        removed_candidates=int((episode['reliable_visible']&~visible).sum()),
+        removed_targets=removed_targets,removed_anchors=removed_anchors,
+        native_conditions_modified=False)
+    return result
+
+
 def adapt_episode(adapter, episode, cfg, meta=False, return_states=False):
     if episode.get('contains_labels') is not False:
         raise ValueError('Only explicitly label-free episodes are allowed')

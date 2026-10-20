@@ -16,7 +16,7 @@ from motionttt.paths import rebase_dataset_references
 from motionttt.backbones.gem.adapter import GEMAdapter
 from motionttt.backbones.gem.conditioning import GEMFrontend,support_raster,joint_hits
 from motionttt.observations.raster_occlusion import save_mask
-from motionttt.ttt.episodic import adapt_episode,AdaptationFailure
+from motionttt.ttt.episodic import adapt_episode,AdaptationFailure,restrict_recovery_observations
 
 EXTERNAL=OUT/'external_emdb'
 
@@ -27,6 +27,8 @@ def read(path):return rebase_dataset_references(json.loads(Path(path).read_text(
 def binding():
     return dict(module_sha256=sha(__file__),backbone=config(),
                 companion_sha256={n:sha(Path(__file__).with_name(n)) for n in ['external_evaluation.py','external_visual.py']},
+                supervision_view_sha256=sha(ROOT/'motionttt/ttt/episodic.py'),
+                recovery_objective_sha256=sha(ROOT/'motionttt/ttt/objectives.py'),
                 bedlam_seal_sha256=sha(OUT/'protocol/seal.json') if (OUT/'protocol/seal.json').exists() else None)
 
 
@@ -35,8 +37,9 @@ def make_plan(debug=False):
         if not EXTERNAL.is_relative_to(OUT/'debug'):raise ValueError('Debug plan must use a separate debug directory')
     else:
         verify_seal()
-        check=read(OUT/'debug/external_smoke_acceptance_v2.json')
-        if not check['passed'] or any(check['binding'][k]!=binding()[k] for k in ['module_sha256','companion_sha256','backbone']):
+        check=read(OUT/'debug/external_smoke_acceptance_v3.json')
+        if not check['passed'] or any(check['binding'][k]!=binding()[k] for k in ['module_sha256','companion_sha256','backbone',
+                    'supervision_view_sha256','recovery_objective_sha256']):
             raise ValueError('External actual inference/evaluation smoke is missing or stale')
     protocol=DATA/'EMDB/metadata/evaluation_protocol_v1.json';original=read(protocol)
     jobs=[];groups={}
@@ -165,7 +168,7 @@ def load_input(job):
     if sha(r['episode'])!=r['episode_sha256']:raise ValueError('External input checksum differs')
     ep=torch.load(r['episode'],map_location='cpu',weights_only=True)
     if ep.get('contains_labels') is not False:raise ValueError('External episode contains labels')
-    return ep,r
+    return restrict_recovery_observations(ep),r
 
 
 def infer(model='fixed',rank=0,workers=1,track=None,limit=None):

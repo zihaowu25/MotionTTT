@@ -90,7 +90,8 @@ def load_episode(record, device='cpu'):
     episode=torch.load(p,map_location=device,weights_only=True)
     if episode.get('contains_labels') is not False:
         raise ValueError('Online episode contains labels')
-    return episode, receipt
+    from motionttt.ttt.episodic import restrict_recovery_observations
+    return restrict_recovery_observations(episode), receipt
 
 
 @lru_cache(maxsize=1)
