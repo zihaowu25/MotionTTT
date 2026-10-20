@@ -130,6 +130,7 @@ write(OUT/'debug/label_guard_acceptance.json',dict(passed=True,id=candidate,actu
     wait_all([launch('external_plan',6,python_code('from motionttt.experiments.gem.external import make_plan;make_plan()'))],'external_plan')
     pool([(f'external_prepare_{i}',python_code(f'from motionttt.experiments.gem.external import prepare;prepare({i},2)'))
           for i in range(2)],[6,7],'external_preparation')
+    wait_all([launch('external_long_native_identity',6,[sys.executable,'-u',str(ROOT/'scripts/verify_gem_external_long_identity.py')])],'whole_video_identity')
     wait_all([launch('external_input_media',6,python_code('from motionttt.experiments.gem.external_visual import input_audit;input_audit()'))],'external_input_media')
     state('awaiting_actual_external_input_image_review',meta_training_continues=True,
           manifest=str(OUT/'external_emdb/input_audit/manifest.json'))

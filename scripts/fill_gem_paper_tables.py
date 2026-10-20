@@ -92,7 +92,7 @@ def main():
         s=external[track];rr=[]
         if not all(name in s['methods'] for name in ['g0','fixed','meta11','meta29','meta47','meta_mean']):raise ValueError('External methods incomplete')
         for name in ['g0','fixed','meta11','meta29','meta47','meta_mean']:
-            item=s['methods'][name];rr.append([name]+[(item['metrics'][key],item['seed_sd'][key]) if name=='meta_mean' else item['metrics'].get(key)
+            item=s['methods'][name];rr.append([name]+[(item['metrics'][key],item['seed_sd'][key]) if name=='meta_mean' and item['metrics'].get(key) is not None else item['metrics'].get(key)
                 for key in ['MPJPE_mm','PA_MPJPE_mm','MVE_mm','PA_MVE_mm','AccelError_mm_s2','Jerk_m_s3']])
         lines += ['### '+title,'',table(['Method','MPJPE (mm) ↓','PA-MPJPE (mm) ↓','MVE (mm) ↓','PA-MVE (mm) ↓','Accel. Err. (mm/s²) ↓','Jerk (m/s³) ↓'],rr,{i:'min' for i in range(1,7)}),'',
             '输入为原始视频；无官方逐关节可见性标注，因此 MPJPE-Occ = NA。这里报告全身误差，不称自然遮挡区域改善。SMPL-X映射到6890顶点，公共中性关节回归器读出，官方GT原生关节；关节读出差异单独存档。',

@@ -55,7 +55,8 @@ def source_binding():
     paths += [ROOT/p for p in ['motionttt/backbones/base.py','motionttt/ttt/episodic.py',
              'motionttt/ttt/fast_weights.py','motionttt/ttt/objectives.py','scripts/gem_ttt.py',
              'scripts/gem_distributed_entry.py','configs/backbones/gem.json']]
-    paths += [ROOT/p for p in ['scripts/run_gem_closed_loop.py','scripts/gem_worker_receipt.py']]
+    paths += [ROOT/p for p in ['scripts/run_gem_closed_loop.py','scripts/gem_worker_receipt.py',
+                              'scripts/verify_gem_external_long_identity.py']]
     return {str(p.relative_to(ROOT)):sha(p) for p in paths if p.exists() and not p.name.startswith('.')}
 
 
