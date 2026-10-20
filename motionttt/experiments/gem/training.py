@@ -113,8 +113,11 @@ def train(seed=11,updates=1024,debug=False,distributed_meta=False):
     for g in groups:groups[g].sort(key=lambda r:digest([seed,r['job']['id']]))
     sources=sorted(groups,key=lambda s:digest([seed,s]));rng=np.random.default_rng(seed)
     cursor=effective=0;binding=dict(seal_sha256=sha(OUT/'protocol/seal.json') if seal else None,
+        offline_labels_index_sha256=sha(OUT/'offline_labels.json'),
         online_sha256=sha(OUT/'protocol/online.json'),geometry=geometry.binding,seed=seed,updates=updates,
         support_world_size=dist.get_world_size() if dist.is_initialized() else 1)
+    if seal and binding['offline_labels_index_sha256']!=seal['offline_labels_index_sha256']:
+        raise ValueError('Training label index changed after the source seal')
     checkpoint=folder/'latest.pt'
     if checkpoint.exists():
         if sha(checkpoint)!=json.loads(checkpoint.with_suffix('.complete.json').read_text())['sha256']:

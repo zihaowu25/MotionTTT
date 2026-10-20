@@ -4,6 +4,9 @@ from .runtime import OUT,config,write,sha,source_binding,verify_seal,rows
 
 
 def seal():
+    import subprocess
+    from pathlib import Path
+    from .runtime import ROOT
     acceptance=json.loads((OUT/'debug/acceptance.json').read_text())
     if not acceptance['passed']:raise ValueError('Engineering acceptance missing')
     meta=json.loads((OUT/'debug/meta_recompute_acceptance.json').read_text())
@@ -14,6 +17,21 @@ def seal():
                  'paired_readout_acceptance.json']:
         if not json.loads((OUT/'debug'/name).read_text())['passed']:raise ValueError(f'Debug gate missing: {name}')
     if sha(config()['checkpoint'])!=config()['checkpoint_sha256']:raise ValueError('Released backbone weight SHA differs')
+    upstream=config()['upstream_root']
+    git=['git','-c',f'safe.directory={upstream}','-C',upstream]
+    if subprocess.check_output(git+['rev-parse','HEAD'],text=True).strip()!=config()['upstream_commit']:
+        raise ValueError('Upstream source revision changed')
+    subprocess.run(git+['diff','--exit-code','HEAD','--'],check=True,stdout=subprocess.DEVNULL)
+    asset_file=ROOT/'assets/checkpoints/gem/support_assets_binding_v1.json'
+    asset_record=json.loads(asset_file.read_text());assets={}
+    for item in asset_record['assets']:
+        if sha(item['path'])!=item['sha256']:raise ValueError('Shared GEM body asset changed')
+        assets[item['path']]=item['sha256']
+    frontend_root=ROOT/'assets/checkpoints/external/baselines/gvhmr'
+    for name in ['yolo/yolov8x.pt','vitpose/vitpose-h-multi-coco.pth','hmr2/epoch=10-step=25000.ckpt']:
+        path=frontend_root/name;assets[str(path)]=sha(path)
+    write(OUT/'protocol/assets.json',dict(files=assets,body_identity_officially_verified=False,
+        shared_binding_sha256=sha(asset_file),upstream_tracked_source_clean=True))
     review=json.loads((OUT/'input_audit/review.json').read_text())
     if not review['approved'] or review['plan_sha256']!=sha(OUT/'plan.json'):
         raise ValueError('Actual input image review is missing')
@@ -36,6 +54,8 @@ def seal():
         input_review_sha256=sha(OUT/'input_audit/review.json'),engineering_sha256=sha(OUT/'debug/acceptance.json'),
         exact_meta_sha256=sha(OUT/'debug/meta_recompute_acceptance.json'),
         distributed_meta_sha256=sha(OUT/'debug/distributed_meta_acceptance.json'))
+    result['assets_manifest_sha256']=sha(OUT/'protocol/assets.json')
+    result['offline_labels_index_sha256']=sha(OUT/'offline_labels.json')
     path=OUT/'protocol/seal.json'
     if path.exists() and json.loads(path.read_text())!=result:raise ValueError('Existing seal differs')
     write(path,result)

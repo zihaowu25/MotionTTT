@@ -126,6 +126,19 @@ write(OUT/'debug/label_guard_acceptance.json',dict(passed=True,id=candidate,actu
     training=[launch(f'train_seed{seed}',f'{2*i},{2*i+1}',distributed_code(f'train:{seed}:1024')) for i,seed in enumerate([11,29,47])]
     tasks=[inference_task(m,k) for m,k in [('g0',0),('fixed',3),('direct',3),('q100',0),('q200',0),('fixed',1),('fixed',5)]]
     pool(tasks,[6,7],'fixed_and_sampling_controls')
+    state('preparing_external_emdb_2_gpus',meta_training_continues=True)
+    wait_all([launch('external_plan',6,python_code('from motionttt.experiments.gem.external import make_plan;make_plan()'))],'external_plan')
+    pool([(f'external_prepare_{i}',python_code(f'from motionttt.experiments.gem.external import prepare;prepare({i},2)'))
+          for i in range(2)],[6,7],'external_preparation')
+    wait_all([launch('external_input_media',6,python_code('from motionttt.experiments.gem.external_visual import input_audit;input_audit()'))],'external_input_media')
+    state('awaiting_actual_external_input_image_review',meta_training_continues=True,
+          manifest=str(OUT/'external_emdb/input_audit/manifest.json'))
+    while not (OUT/'external_emdb/input_audit/review.json').exists():time.sleep(20)
+    external_tasks=[]
+    for model in ['g0','fixed']:
+        code=f'from motionttt.experiments.gem.external import infer;infer({model!r});from motionttt.experiments.gem.external_evaluation import evaluate;evaluate({model!r})'
+        external_tasks.append(('external_infer_evaluate_'+model,python_code(code)))
+    pool(external_tasks,[6,7],'external_fixed_inference')
     state('waiting_for_final_meta_checkpoints')
     wait_all(training,'meta_training')
     tasks=[inference_task(f'meta{s}',3) for s in [11,29,47]]
@@ -139,17 +152,36 @@ write(OUT/'debug/label_guard_acceptance.json',dict(passed=True,id=candidate,actu
         code=f'from motionttt.experiments.gem.postprocessing import run;run({name!r});from motionttt.experiments.gem.evaluation import evaluate;evaluate({(name+"_pp")!r},0)'
         pp.append(('native_ik_'+name,python_code(code)))
     pool(pp,list(range(8)),'native_ik')
+    state('external_meta_paired_inference')
+    external_tasks=[]
+    for seed in [11,29,47]:
+        for rank in range(2):
+            model=f'meta{seed}'
+            code=f'from motionttt.experiments.gem.external import infer;infer({model!r},{rank},2);from motionttt.experiments.gem.external_evaluation import evaluate;evaluate({model!r},{rank},2)'
+            external_tasks.append((f'external_meta{seed}_{rank}',python_code(code)))
+    pool(external_tasks,list(range(8)),'external_meta_inference')
+    wait_all([launch('external_summarize',0,python_code('from motionttt.experiments.gem.external_evaluation import summarize;summarize()'))],'external_summary')
     wait_all([launch('summarize',0,cli('summarize'))],'summary')
     state('exporting_paired_visual_media')
     pool([(f'visual_{i}',cli('visualize','--model','results','--rank',i,'--workers',8)) for i in range(8)],list(range(8)),'visualization')
+    pool([(f'external_visual_{i}',python_code(f'from motionttt.experiments.gem.external_visual import result_media;result_media({i},8)'))
+          for i in range(8)],list(range(8)),'external_visualization')
     state('awaiting_actual_result_image_review',directory=str(OUT/'visual_acceptance'))
     while not (OUT/'visual_acceptance/review.json').exists():time.sleep(20)
     review=read(OUT/'visual_acceptance/review.json')
     if not review['approved']:raise ValueError('Output images are not accepted')
     for path,expected_sha in review['media'].items():
         if sha(path)!=expected_sha:raise ValueError('Reviewed media changed')
-    state('bedlam_numerical_and_visual_complete',summary_sha256=sha(OUT/'summary.json'),
-          result_review_sha256=sha(OUT/'visual_acceptance/review.json'),external_emdb_complete=False)
+    state('awaiting_actual_external_result_image_review',directory=str(OUT/'external_emdb/visual_acceptance'))
+    while not (OUT/'external_emdb/visual_acceptance/review.json').exists():time.sleep(20)
+    review=read(OUT/'external_emdb/visual_acceptance/review.json')
+    if not review['approved']:raise ValueError('External output image review missing')
+    for path,expected_sha in review['media'].items():
+        if sha(path)!=expected_sha:raise ValueError('External reviewed media changed')
+    state('all_numerical_and_visual_complete',summary_sha256=sha(OUT/'summary.json'),
+          result_review_sha256=sha(OUT/'visual_acceptance/review.json'),external_emdb_complete=True,
+          external_summary_sha256=sha(OUT/'external_emdb/summary.json'),
+          external_review_sha256=sha(OUT/'external_emdb/visual_acceptance/review.json'))
 
 
 if __name__=='__main__':

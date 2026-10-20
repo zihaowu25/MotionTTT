@@ -64,6 +64,7 @@ def verify_seal():
     if (binding['source_files'] != source_binding() or binding['plan_sha256'] != sha(OUT/'plan.json') or
         binding['online_sha256'] != sha(OUT/'protocol/online.json') or
         binding['inputs_manifest_sha256'] != sha(OUT/'protocol/inputs.json') or
+        binding['assets_manifest_sha256'] != sha(OUT/'protocol/assets.json') or
         binding['training_precision_sha256'] != sha(OUT/'protocol/training_precision.json')):
         raise ValueError('Source/plan differs from sealed run; make an explicit version migration')
     return binding
