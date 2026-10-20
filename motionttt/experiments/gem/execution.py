@@ -14,8 +14,15 @@ def seal():
     distributed=json.loads((OUT/'debug/distributed_meta_acceptance.json').read_text())
     if not distributed['passed']:raise ValueError('Support-parallel meta gradient mismatch')
     for name in ['resume_acceptance.json','label_guard_acceptance.json','meta_math_acceptance.json',
-                 'paired_readout_acceptance.json','in_frame_view_acceptance.json','in_frame_observation_audit.json']:
+                 'paired_readout_acceptance.json','in_frame_view_acceptance.json','in_frame_observation_audit.json',
+                 'external_smoke_acceptance_v3.json']:
         if not json.loads((OUT/'debug'/name).read_text())['passed']:raise ValueError(f'Debug gate missing: {name}')
+    from .external import binding as external_binding
+    external=json.loads((OUT/'debug/external_smoke_acceptance_v3.json').read_text())
+    for key in ['module_sha256','companion_sha256','backbone','supervision_view_sha256','recovery_objective_sha256']:
+        if external['binding'][key]!=external_binding()[key]:raise ValueError('External episode check source is stale')
+    if external['verifier_sha256']!=sha(ROOT/'scripts/verify_gem_external_episode.py'):
+        raise ValueError('External verifier changed')
     if sha(config()['checkpoint'])!=config()['checkpoint_sha256']:raise ValueError('Released backbone weight SHA differs')
     upstream=config()['upstream_root']
     git=['git','-c',f'safe.directory={upstream}','-C',upstream]

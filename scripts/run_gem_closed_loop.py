@@ -87,6 +87,7 @@ def main():
     pool([(f'calibrate_{i}',cli('calibrate','--rank',i,'--workers',8)) for i in range(8)],list(range(8)),'calibration')
     wait_all([launch('finalize_calibration',0,python_code('from motionttt.experiments.gem.calibration import finalize;finalize()'))],'calibration_finalize')
     state('final_engineering_checks')
+    external_check=launch('final_external_episode',7,[sys.executable,'-u',str(ROOT/'scripts/verify_gem_external_episode.py')])
     wait_all([launch('final_e0',0,cli('debug'))],'E0')
     wait_all([launch('final_exact_meta',0,python_code('from motionttt.experiments.gem.meta_debug import run;run()'))],'exact_meta')
     precision=read(OUT/'protocol/training_precision.json')['chosen']
@@ -118,6 +119,7 @@ infer('fixed',3,ident=candidate,debug=True)
 write(OUT/'debug/label_guard_acceptance.json',dict(passed=True,id=candidate,actual_inference_labels_prohibited=True))
 """
     wait_all([launch('final_online_guard',0,python_code(code))],'label_guard')
+    wait_all([external_check],'actual_external_episode')
     wait_all([launch('input_media',0,cli('visualize','--model','input'))],'input_audit_media')
     state('awaiting_actual_input_image_review',manifest=str(OUT/'input_audit/manifest.json'))
     while not (OUT/'input_audit/review.json').exists():time.sleep(20)
