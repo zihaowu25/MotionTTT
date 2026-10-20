@@ -1,0 +1,19 @@
+{
+  "name": "gem",
+  "upstream_root": "/kling_test/gen4/wuzihao08/open-source/GEM",
+  "upstream_commit": "16bebf402d8893184249ee206d957b8248cd8310",
+  "checkpoint": "/kling_test/gen4/wuzihao08/MotionTTT/assets/checkpoints/gem/nvidia_5ccf5ca/gem_smpl.ckpt",
+  "checkpoint_sha256": "1d15cbe2864d6de61a75e83fdbfe83bec3c7b183eee3d3dcdbd9107e4456454a",
+  "official_hf_revision": "5b9a69d5ed4713ac4ba2a63b335e66db87279a3e",
+  "sampling_steps": 50,
+  "cfg_scale": 2.5,
+  "ddim_eta": 0.0,
+  "regression_only": false,
+  "rank": 96,
+  "basis_seed": 20261005,
+  "checkpoint_sampling": true,
+  "postprocessing": false,
+  "root_policy": "same-input frozen pelvis translation",
+  "coordinate_track": "known-camera lifting of native camera-space reconstruction",
+  "precision": "fp32_tf32_false"
+}

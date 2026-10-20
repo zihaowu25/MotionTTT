@@ -61,3 +61,6 @@ configs/*.local.json
 *.credentials
 *.pem
 *.key
+
+# macOS transfer metadata
+._*
