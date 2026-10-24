@@ -9,9 +9,9 @@ def status(stage,**extra):trial.rt.write(OUT/'execution_status.json',dict(stage=
 
 def run_stage(stage):
     live=[]
-    for index,(name,rank) in enumerate((n,r) for n in trial.CONFIGS for r in range(2)):
-        env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(index));path=OUT/'logs'/f'{stage}_{name}_{rank}.log';path.parent.mkdir(parents=True,exist_ok=True)
-        cmd=[sys.executable,str(ROOT/'scripts/gem_stability_confirmation.py'),stage,'--name',name,'--rank',str(rank),'--workers','2']
+    for index,(name,rank) in enumerate((n,r) for n in trial.CONFIGS for r in range(4)):
+        env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(index%8));path=OUT/'logs'/f'{stage}_{name}_{rank}.log';path.parent.mkdir(parents=True,exist_ok=True)
+        cmd=[sys.executable,str(ROOT/'scripts/gem_stability_confirmation.py'),stage,'--name',name,'--rank',str(rank),'--workers','4']
         with path.open('a') as stream:p=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=stream,stderr=subprocess.STDOUT,start_new_session=True)
         live.append((name,rank,p,path))
     errors=[]

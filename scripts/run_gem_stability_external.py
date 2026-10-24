@@ -9,9 +9,9 @@ def status(stage,**kw):exp.rt.write(OUT/'execution_status.json',dict(stage=stage
 
 def run(stage):
     live=[]
-    for gpu,(name,rank) in enumerate((n,r) for n in exp.trial.CONFIGS for r in range(2)):
-        env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu));log=OUT/'logs'/f'{stage}_{name}_{rank}.log';log.parent.mkdir(parents=True,exist_ok=True)
-        cmd=[sys.executable,str(ROOT/'scripts/gem_stability_external.py'),stage,'--name',name,'--rank',str(rank),'--workers','2']
+    for gpu,(name,rank) in enumerate((n,r) for n in exp.trial.CONFIGS for r in range(4)):
+        env=dict(os.environ,CUDA_VISIBLE_DEVICES=str(gpu%8));log=OUT/'logs'/f'{stage}_{name}_{rank}.log';log.parent.mkdir(parents=True,exist_ok=True)
+        cmd=[sys.executable,str(ROOT/'scripts/gem_stability_external.py'),stage,'--name',name,'--rank',str(rank),'--workers','4']
         with log.open('a') as stream:p=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=stream,stderr=subprocess.STDOUT,start_new_session=True)
         live.append((name,rank,p,log))
     failed=[]
