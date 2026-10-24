@@ -29,6 +29,8 @@ def run(rank,workers):
     old="methods=['g0','fixed','meta11','meta29','meta47']"
     assert source.count(old)==1
     source=source.replace(old,"methods=['g0','fixed_visible','fixed_capw','meta_visible','meta_capw']")
+    source=source.replace("for m in methods[2:]", "for m in methods[1:]")
+    source=source.replace("2 source-SHA representatives per track, plus 2 largest signed whole-sequence changes across all Meta seeds", "2 source-SHA representatives per track, plus 2 largest signed whole-sequence changes across all four locked candidates")
     scope=dict(visual.__dict__);scope['EXTERNAL']=exp.OUT
     exec(compile(source,visual.__file__,'exec'),scope)
     scope['result_media'](rank,workers)
