@@ -39,14 +39,15 @@ def run(rank,workers):
   obs=load_observation_bundle(row['job']['row']['observations']);D=load_mask(row['deployment_raster']);label=labels.load(row,ep,full=True)
   vertices={'GT':label['vertices'].cpu().numpy()};roots={'GT':label['root'].cpu().numpy()};bindings={}
   for method in sel['methods']:
-   path=(rt.OUT if method in ['g0','fixed_k3'] else OUT)/'predictions'/method/ident/'body.npz'
+   root=Path(sel.get('method_roots',{}).get(method,rt.OUT if method in ['g0','fixed_k3'] else OUT))
+   path=root/'predictions'/method/ident/'body.npz'
    if not path.exists():break
    with np.load(path) as z:params={k:torch.from_numpy(z[k].copy()).cuda() for k in ['betas','body_pose','global_orient','transl']}
    with torch.no_grad():
     v=body(**params).vertices;T=ep['final']['T_camera_from_world'].cuda();v=torch.einsum('tnc,tcd->tnd',v-T[:,None,:3,3],T[:,:3,:3]);root=geom.root(geom.sparse(v))
    vertices[method]=v.cpu().numpy();roots[method]=root.cpu().numpy();bindings[method]=rt.sha(path)
   if len(vertices)!=len(sel['methods'])+1:continue
-  names=list(vertices);aliases=dict(zip(names,['GT','G0','Old TTT']+[f'C{i+1}' for i in range(len(names)-3)]));n=len(D);edges=np.flatnonzero(D.reshape(n,-1).any(1)[1:]!=D.reshape(n,-1).any(1)[:-1])+1
+  names=list(vertices);aliases=sel.get('aliases') or dict(zip(names,['GT','G0','Old TTT']+[f'C{i+1}' for i in range(len(names)-3)]));n=len(D);edges=np.flatnonzero(D.reshape(n,-1).any(1)[1:]!=D.reshape(n,-1).any(1)[:-1])+1
   boundaries=sorted(set([0,n//2,n-1]+[int(np.clip(e+d,0,n-1)) for e in edges for d in [-1,0,1]]));media={};ordered=[];error_curves={m:[] for m in names if m!='GT'}
   fps=1/float(np.median(np.diff(ep['timestamps'].numpy())));video=folder/'paired.mp4';writer=cv2.VideoWriter(str(video),cv2.VideoWriter_fourcc(*'mp4v'),fps,(len(names)*240,240))
   assert writer.isOpened()
