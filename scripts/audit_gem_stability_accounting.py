@@ -26,5 +26,29 @@ def main():
     common=dict(plan_sha=exp.rt.sha(exp.OUT/'plan.json'),summary_sha=exp.rt.sha(exp.OUT/'summary.json'),conditions=len(ids),sources=len(groups))
     exp.rt.write(exp.OUT/'analysis/improvement_coverage.json',dict(**common,methods=coverage))
     exp.rt.write(exp.OUT/'analysis/status_accounting.json',dict(**common,methods=status,note='Legacy evaluation omits fallback_reason. Count fallbacks from prediction receipts; raw summary legacy count is not authoritative. Metrics unchanged.'))
+    original={i:exp.read(exp.rt.OUT/'evaluation/direct_k3'/(i+'.json')) for i in ids}
+    context={};rng=np.random.default_rng(20261024)
+    for metric in ['pve_h_mm','pve_clear_mm','pve_all_mm']:
+        values=np.array([np.mean([original[i]['metrics']['full_'+metric] for i in g]) for _,g in sorted(groups.items())])
+        change=np.array([original[i]['metrics']['full_'+metric]-rec[i]['G0']['metrics'][metric] for i in ids])
+        detail=dict(source_equal_mean=float(values.mean()),degradation_gt5=int((change>5).sum()),p95_degradation=float(np.percentile(change,95)),worst_degradation=float(change.max()))
+        for name in exp.CONFIGS:
+            gain=np.array([np.mean([original[i]['metrics']['full_'+metric]-rec[i][name]['metrics'][metric] for i in g]) for _,g in sorted(groups.items())])
+            boot=gain[rng.integers(len(gain),size=(10000,len(gain)))].mean(1)
+            detail[name]=dict(gain=float(gain.mean()),ci95=np.percentile(boot,[2.5,97.5]).tolist(),source_wins=int((gain>.001).sum()))
+        context[metric]=detail
+    exp.rt.write(exp.OUT/'analysis/direct2d_context.json',dict(**common,metrics=context,receipts={i:exp.rt.sha(exp.rt.OUT/'evaluation/direct_k3'/(i+'.json')) for i in ids},note='Historical same-input Direct2D with its own train-calibrated LR0.01 vs aligned LR0.03. Descriptive comparison, not alignment-only causal evidence. No newly tuned setting.'))
+    tails=[];rng=np.random.default_rng(20261024)
+    for candidate,reference in [('fixed_capw','fixed_visible'),('meta_capw','meta_visible'),('meta_capw','fixed_capw')]:
+        for metric in ['pve_h_mm','pve_clear_mm','pve_all_mm']:
+            values=np.array([np.mean([float(rec[i][reference]['metrics'][metric]-rec[i]['G0']['metrics'][metric]>5)-float(rec[i][candidate]['metrics'][metric]-rec[i]['G0']['metrics'][metric]>5) for i in g]) for _,g in sorted(groups.items())])
+            boot=values[rng.integers(len(values),size=(10000,len(values)))].mean(1)
+            tails.append(dict(candidate=candidate,reference=reference,metric=metric,source_equal_tail_rate_reduction_pp=float(values.mean()*100),ci95_pp=(np.percentile(boot,[2.5,97.5])*100).tolist()))
+    exp.rt.write(exp.OUT/'analysis/paired_tail_rates.json',dict(**common,comparisons=tails,exploratory=True,threshold_mm=5,source_equal=True))
+    online={}
+    for name in exp.CONFIGS:
+        rows=[exp.read(f) for f in (exp.OUT/'inference'/name).glob('*.json')];steps=[t for r in rows for t in r.get('trace',[])];times=[r['seconds'] for r in rows if 'seconds' in r]
+        online[name]=dict(adapted=sum(bool(r.get('trace')) for r in rows),cap_cases=sum(any(t.get('cap_applied',False) for t in r.get('trace',[])) for r in rows),cap_steps=sum(t.get('cap_applied',False) for t in steps),steps=len(steps),runtime_mean_seconds=float(np.mean(times)),runtime_median_seconds=float(np.median(times)))
+    exp.rt.write(exp.OUT/'analysis/online_update_summary.json',dict(**common,methods=online,execution='Observed mixed reused/sealed inference times; sixteen independent workers on eight H800; not from-zero training cost'))
     print(json.dumps({k:{x:v for x,v in val.items() if x!='receipts'} for k,val in status.items()}),flush=True)
 if __name__=='__main__':main()
