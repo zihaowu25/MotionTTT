@@ -34,7 +34,12 @@ def prepare():
     train={r['job']['id']:r for r in rt.rows('train')};pool=old['training_pool_first64']
     groups={}
     for i in sorted(pool,key=rt.digest):groups.setdefault(train[i]['job']['source_group'],[]).append(i)
-    diag=[groups[k][0] for k in sorted(groups,key=rt.digest)[:12]]
+    diag=[]
+    for j in range(64):
+        for k in sorted(groups,key=rt.digest):
+            if j<len(groups[k]):diag.append(groups[k][j])
+            if len(diag)>=12:break
+        if len(diag)>=12:break
     development=rt.rows('development');dg={}
     for r in sorted(development,key=lambda r:rt.digest(r['job']['id'])):
         dg.setdefault(r['job']['source_group'],[]).append(r['job']['id'])
