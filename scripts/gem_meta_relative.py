@@ -75,7 +75,11 @@ def baseline_clear(a,ep,label,geometry):
             return dict(shape=list(z.shape),dtype=str(z.dtype),sha=hashlib.sha256(z.numpy().tobytes()).hexdigest())
         if isinstance(x,dict):return {k:fingerprint(v) for k,v in x.items()}
         if isinstance(x,(list,tuple)):return [fingerprint(v) for v in x]
-        return x
+        if isinstance(x,np.ndarray):return dict(shape=list(x.shape),dtype=str(x.dtype),sha=hashlib.sha256(x.tobytes()).hexdigest())
+        if isinstance(x,np.generic):return x.item()
+        if isinstance(x,(torch.device,torch.dtype,Path)):return str(x)
+        if isinstance(x,(str,int,float,bool,type(None))):return x
+        raise TypeError('Unsupported role fingerprint type: '+type(x).__name__)
     role_sha=rt.digest(fingerprint(ep['final']))
     ident=rt.digest(dict(role_sha=role_sha,label_sha=label['label_sha256']))
     q=OUT/'training_baselines'/(ident+'.json')
