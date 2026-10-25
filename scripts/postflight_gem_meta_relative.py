@@ -79,7 +79,7 @@ def analyses():
             with np.load(path) as z,np.load(e.OLD/'predictions/g0'/i/'body.npz') as b:
                 assert np.array_equal(z['root_world'],b['root_world']) and np.array_equal(z['frame_ids'],b['frame_ids'])
                 for key in ['betas','body_pose','global_orient','transl','projected_uv']:assert np.isfinite(z[key]).all()
-        matched[n]=dict(metrics=metrics,verified_train_rms_ratio_median=float(np.median(ratios)),verified_ratio_range=[min(ratios),max(ratios)],
+        matched[n]=dict(metrics=metrics,verified_train_rms_ratio_median=float(np.median(ratios)),verified_ratio_of_medians=float(np.median([x['values'][n]['rms'] for x in verify])/e.read(OUT/'diagnostics/calibration.json')['median_rms']['fixed']),verified_ratio_range=[min(ratios),max(ratios)],
                          ids=ids,conditions=len(ids),sources=len(sources))
     rt.write(OUT/'diagnostics/summary.json',dict(gradient=summary,calibration=e.read(OUT/'diagnostics/calibration.json'),matched=matched,
        scope='Training diagnostic gradients only; 48-condition observed panel; global LR calibrated without evaluation labels'))

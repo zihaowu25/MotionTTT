@@ -24,12 +24,14 @@ def main():
         cells=[]
         for key in ['pve_h_mm','pve_clear_mm','pve_all_mm','boundary_velocity_mm_s']:
             v=m[key]['mean'];text=f'{v:.3f}'
-            if n in e.JOBS:
-                peer=f'relative_v1_{"hv" if e.JOBS[n]["mode"]=="relative" else "relative"}{seed}'
-                if v<s['results'][peer]['metrics'][key]['mean']:text='**'+text+'**'
+            best=min(s['results'][q]['metrics'][key]['mean'] for q in e.METHODS)
+            if abs(v-best)<1e-9:text='**'+text+'**'
             cells.append(text)
-        t=m['tail'];lines.append('| '+' | '.join([alias[n],seed,*cells,f'{t["over5_count"]}/{t["conditions"]}',f'{t["worst"]:.3f}'])+' |')
-    lines+=['','PVE及最差退化单位mm，边界速度单位mm/s；按来源等权。加粗仅比较同种子HV/Relative。Clear不是自然可见性GT。','',
+        t=m['tail'];count=f'{t["over5_count"]}/{t["conditions"]}';worst=f'{t["worst"]:.3f}'
+        if t['over5_count']==min(s['results'][q]['metrics']['tail']['over5_count'] for q in e.METHODS):count='**'+count+'**'
+        if t['worst']==min(s['results'][q]['metrics']['tail']['worst'] for q in e.METHODS):worst='**'+worst+'**'
+        lines.append('| '+' | '.join([alias[n],seed,*cells,count,worst])+' |')
+    lines+=['','PVE及最差退化单位mm，边界速度单位mm/s；按来源等权。加粗标出各指标列的最小值。Clear不是自然可见性GT。','',
        '### 28.1 Majority and Paired Improvement','',
        '| Configuration | Reference | ΔPVE-H ↑ [95% CI] | H Source Wins ↑ | H Condition Wins ↑ | ≥0.1 mm Gains / Losses |',
        '|---|---|---:|---:|---:|---:|']
@@ -47,18 +49,28 @@ def main():
        '|---|---:|---:|---:|']
     for n in e.METHODS:
         m=s['results'][n]['metrics'];lines.append('| '+n+' | '+' | '.join(f'{m[k]["mean"]:.3f}' for k in ['velocity_mm_s','acceleration_mm_s2','boundary_acceleration_mm_s2'])+' |')
+    coverage=e.read(OUT/'coverage_audit.json')
+    lines+=['',f'训练覆盖审计：可用{coverage["eligible_conditions"]}条条件、{coverage["eligible_source_groups"]}个来源组；本轮64片段覆盖{len(coverage["selected64_source_counts"])}组，历史128片段覆盖{len(coverage["prior128_source_counts"])}组。当前是匹配损失对照，不能将其称为充分训练或来源覆盖饱和。后续来源均衡采样应单独对照，不能与本轮损失效果混为一谈。']
     lines+=['','### 28.3 Offline Gradient Attribution','',
        '| Basis | Recover Grad. Norm | Visible Grad. Norm | cos(Recover, Hidden) | cos(Visible, Hidden) | cos(Combined, Hidden) | Negative Combined / N |',
        '|---|---:|---:|---:|---:|---:|---:|']
     for n,x in d['gradient'].items():
         c=x['cosine_medians'];norm=x['norm_medians'];lines.append(f'| {n} | {norm["recover"]:.6f} | {norm["visible"]:.6f} | {c["recover_to_hidden"]:.4f} | {c["visible_to_hidden"]:.4f} | {c["combined_to_hidden"]:.4f} | {x["negative_counts"]["combined_to_hidden"]}/{x["conditions"]} |')
-    lines+=['','均为训练诊断条件的中位数和计数。3D梯度只作诊断，不用于部署更新；来源数和置信度详情见diagnostics/summary.json与逐条记录。','',
-       '### 28.4 Training-Calibrated Update Magnitude','',
-       '| Basis | Calibrated LR | Verified Median RMS Ratio to Fixed | 48-Panel ΔPVE-H vs Default ↑ [95% CI] | 48-Panel ΔPVE-H vs Fixed ↑ [95% CI] |',
+    lines+=['','均为W0处训练诊断条件的中位数和计数，不代表三步所有状态。3D梯度只作诊断，不用于部署更新；来源数和置信度详情见diagnostics/summary.json与逐条记录。','',
+]
+    align=e.read(OUT/'diagnostics/alignment_paths/summary.json')
+    lines+=['','### 28.3.1 Alignment-Path Chain-Rule Attribution','',
+       '| Basis | Alignment / Target Grad. Norm | cos(Target, Hidden) | cos(Alignment, Hidden) | Target–Alignment Cosine | Negative Target / N |',
+       '|---|---:|---:|---:|---:|---:|']
+    for n,x in align['medians'].items():
+        lines.append(f'| {n} | {x["alignment_to_target_norm"]:.4f} | {x["cos_target_hidden"]:.4f} | {x["cos_alignment_hidden"]:.4f} | {x["cos_target_alignment"]:.4f} | {x["target_hidden_negative"]}/{align["conditions"]} |')
+    lines+=['',f'事后机制审计，仅训练集W0处{align["conditions"]}条、{align["sources"]}来源。按二维输出上的链式梯度分为新增擦除目标与可见锚点对齐两条路径；二者之和与原恢复梯度的相对误差小于1e-4。对齐梯度较大不等同于有害捷径；该实验没有验证截断对齐梯度的部署收益。']
+    lines+=['','### 28.4 Training-Calibrated Update Magnitude','',
+       '| Basis | Calibrated LR | Verified Ratio of Median RMS to Fixed | 48-Panel ΔPVE-H vs Default ↑ [95% CI] | 48-Panel ΔPVE-H vs Fixed ↑ [95% CI] |',
        '|---|---:|---:|---:|---:|']
     for n,x in d['matched'].items():
-        lines.append(f'| {n} | {d["calibration"]["rates"][n]:.6f} | {x["verified_train_rms_ratio_median"]:.4f} | {ci(x["metrics"]["pve_h_mm"]["vs_default"])} | {ci(x["metrics"]["pve_h_mm"]["vs_fixed"])} |')
-    lines+=['','学习率仅由训练条件的一步支持UV变化RMS确定，并实际复核校准后RMS；48条件面板预先按SHA选定。该表是诊断，不与完整224条件主表混排，也不使用开发标签调学习率。','',
+        lines.append(f'| {n} | {d["calibration"]["rates"][n]:.6f} | {x["verified_ratio_of_medians"]:.4f} | {ci(x["metrics"]["pve_h_mm"]["vs_default"])} | {ci(x["metrics"]["pve_h_mm"]["vs_fixed"])} |')
+    lines+=['','学习率仅由训练条件的一步支持UV变化RMS确定，并实际复核校准后中位RMS之比；这不保证每例或三步最终变化完全相同。48条件面板预先按SHA选定。该表是诊断，不与完整224条件主表混排，也不使用开发标签调学习率。','',
        '### 28.5 Interpretation and Actual Visual Review','']
     for paragraph in findings:lines += [paragraph,'']
     lines += [f'视觉检查范围：{review["scope"]}。完整解码与实际查看分开登记，不声称连续播放器观看。',
