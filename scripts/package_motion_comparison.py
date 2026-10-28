@@ -346,7 +346,7 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
                   '预测、输入、相机与指标均沿用已封存运行；此处没有重新推理或修改预测。',
                   'EMDB实拍场景保留原始视频，不恢复自然遮挡后未知的像素。',
                   '未遮挡RGB仅是外观参考，不等同于三维GT；衣物轮廓差异不能直接解释为三维误差。', '']
-    if plan.get('display_mode') == 'root_centered_gt_multiview':
+    if plan.get('display_mode') in ('root_centered_gt_multiview', 'root_centered_gt_multiview_occlusion'):
         lines = ['MotionTTT 三维 GT/预测叠加 — ' + backbone.upper(), '版本：' + version, '',
             '先打开 ' + overview.name + '，或进入案例子目录查看原始高清对比视频。',
             '每列是一种配置；每行是固定参考视角0°、斜视45°、侧视90°。',
@@ -359,6 +359,12 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
             '画面指标是片段均值（mm）；gain=冻结误差−当前误差，正值表示更准确。',
             '更换视角有助于观察深度差异，但毫米级收益未必肉眼明显；失败案例保留。',
             '完整媒体SHA、GT绑定、拓扑映射和指标重现误差见各comparison_manifest.json。', '']
+    if plan.get('display_mode') == 'root_centered_gt_multiview_occlusion':
+        lines += ['新增遮挡提示：顶部时间轴黄色区段为原始人工部署遮罩D生效的精确帧段，白线为当前帧。',
+            'D ON时，各三维视角中的黄色虚线框标出受D擦除的GT人体表面投影范围，各方法共用同一个框。',
+            'D OFF时不画虚线框；框不表示真实三维遮挡物，也不是新增图像遮罩。',
+            'EMDB缺少逐帧自然遮挡区域/时刻标注，明确显示未标注，不虚构虚线框或遮挡时段。',
+            '只添加显示标注，沿用既有GT/预测和指标；occlusion_annotations.json保存精确帧段、框坐标和来源SHA。', '']
     lines += ['案例顺序：']
     lines += [f'{i + 1:02d}. {c["case"]} | {c["role"]} | {c["frames"]}帧 @{float(c["fps"]):.6g}fps'
               for i, c in enumerate(delivered)]
