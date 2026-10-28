@@ -247,8 +247,8 @@ def main():
     assert 0<=target<=maximum and args.chunk_size>=1
     if args.use_original_inputs:assert args.prepared_receipt is None and args.supports<=2
     else:assert args.prepared_receipt is not None and args.prepared_receipt.exists()
-    permitted={'GPU-02bbe6e3-a140-e597-a715-c9d8cc96c6b4','GPU-f7da9b45-c12d-30b7-8e43-b757cad78051'}
-    assert os.environ.get('CUDA_VISIBLE_DEVICES') in permitted,'Expose exactly physical GPU2 or3 by UUID'
+    permitted={'GPU-45ccfd92-0ed2-769b-0c26-0aaaa5027a51','GPU-d154c98b-8cc7-c5a0-84ec-8dd739abbdc8','GPU-02bbe6e3-a140-e597-a715-c9d8cc96c6b4','GPU-f7da9b45-c12d-30b7-8e43-b757cad78051'}
+    assert os.environ.get('CUDA_VISIBLE_DEVICES') in permitted,'Expose exactly one authorized physical GPU0-3 by UUID'
     assert args.device=='cuda:0';torch.cuda.set_device(0);io.seed_everything(11)
     start=time.monotonic();case=read(args.case_json);out=args.output.resolve();out.mkdir(parents=True,exist_ok=True)
     import fcntl

@@ -1,14 +1,14 @@
-"""Finite GPU2/3 support-count preparation/inference/evaluation coordinator."""
+"""Finite GPU0-3 support-count preparation/inference/evaluation coordinator."""
 import argparse,fcntl,json,os,signal,subprocess,sys,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 from ttt_horizon_common import read,write,sha
 RUN=ROOT/'assets/runs/ttt_support_count_v1'
-GPUS={2:'GPU-02bbe6e3-a140-e597-a715-c9d8cc96c6b4',3:'GPU-f7da9b45-c12d-30b7-8e43-b757cad78051'}
+GPUS={0:'GPU-45ccfd92-0ed2-769b-0c26-0aaaa5027a51',1:'GPU-d154c98b-8cc7-c5a0-84ec-8dd739abbdc8',2:'GPU-02bbe6e3-a140-e597-a715-c9d8cc96c6b4',3:'GPU-f7da9b45-c12d-30b7-8e43-b757cad78051'}
 SOURCES=['run_ttt_support_count.py','ttt_support_prepare.py','ttt_support_prepare_qualify.py','ttt_support_infer.py','ttt_support_summary.py','ttt_horizon_evaluate.py','ttt_horizon_common.py']
 def env_for(gpu):
-    if gpu not in GPUS:raise ValueError('Only physical GPUs2/3 are authorized')
+    if gpu not in GPUS:raise ValueError('Only physical GPUs0-3 are authorized')
     e=dict(os.environ,CUDA_VISIBLE_DEVICES=GPUS[gpu],CUDA_DEVICE_ORDER='PCI_BUS_ID',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',NUMEXPR_NUM_THREADS='1',PYTHONUNBUFFERED='1')
     safe=[ROOT,ROOT.parent/'open-source/DuoMo',ROOT.parent/'open-source/GEM'];e['GIT_CONFIG_COUNT']=str(len(safe))
     for i,p in enumerate(safe):e['GIT_CONFIG_KEY_'+str(i)]='safe.directory';e['GIT_CONFIG_VALUE_'+str(i)]=str(p)
@@ -126,7 +126,7 @@ def coordinate(stage,limit=None,gpus=(2,3)):
                 if n is not None:cmd+=['--supports',str(n)]
                 p=subprocess.Popen(cmd,cwd=ROOT,env=env_for(gpu),stdout=h,stderr=subprocess.STDOUT)
                 active[slot_key]=dict(physical_gpu=gpu,slot=slot,job=job,process=p,handle=h,log=str(path),pid=p.pid,started=time.time())
-        status=dict(stage=stage,complete=not pending and not active and not failures,completed=sum(done(j) for j in jobs),total=len(jobs),pending=len(pending),active={str(g):{k:v for k,v in it.items() if k not in ['process','handle']} for g,it in active.items()},failures=failures,stopping=stopping[0],updated=time.time(),elapsed_seconds=time.time()-started,allowed_physical_gpus=[2,3])
+        status=dict(stage=stage,complete=not pending and not active and not failures,completed=sum(done(j) for j in jobs),total=len(jobs),pending=len(pending),active={str(g):{k:v for k,v in it.items() if k not in ['process','handle']} for g,it in active.items()},failures=failures,stopping=stopping[0],updated=time.time(),elapsed_seconds=time.time()-started,allowed_physical_gpus=sorted(GPUS))
         write(RUN/(stage+'_status.json'),status)
         if stopping[0] and not active:break
         if pending or active:time.sleep(10)
