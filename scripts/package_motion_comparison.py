@@ -128,6 +128,8 @@ def csv_text(records):
     fixed = ['backbone', 'version', 'case', 'role', 'entry_id', 'label', 'N', 'K',
              'primary_metric', 'primary_value', 'gain_vs_frozen', 'frames', 'fps',
              'comparison_video', 'overlay_video', 'source_manifest_sha256']
+    if any(row.get('detail_comparison_video') for row in records):
+        fixed.append('detail_comparison_video')
     columns = fixed + metrics + ['Gain_' + key + '_vs_Frozen' for key in metrics]
     stream = io.StringIO(newline='')
     writer = csv.DictWriter(stream, fieldnames=columns)
@@ -162,6 +164,10 @@ def inspect_case(item, ffprobe):
         if sha(source) != expected:
             raise ValueError('Declared render file checksum mismatch: ' + str(source))
     videos = dict(comparison=manifest['videos']['comparison'])
+    if manifest['videos'].get('detail_comparison') is not None:
+        if Path(manifest['videos']['detail_comparison']).suffix.lower() != '.mp4':
+            raise ValueError('Detail comparison must be a relative MP4 path')
+        videos['detail_comparison'] = manifest['videos']['detail_comparison']
     videos.update({'overlay:' + str(key): value
                    for key, value in manifest['videos']['overlays'].items()})
     checks = {}
@@ -175,6 +181,10 @@ def inspect_case(item, ffprobe):
     comparison = checks['comparison']
     if [comparison['width'], comparison['height']] != [int(manifest['width']), int(manifest['height'])]:
         raise ValueError('Comparison dimensions differ from manifest')
+    if 'detail_comparison' in checks:
+        detail = checks['detail_comparison']
+        if [detail['width'], detail['height']] != [comparison['width'], comparison['height']]:
+            raise ValueError('Detail comparison dimensions differ from main comparison')
     ids = [str(e['id']) for e in manifest['entries']]
     if len(ids) != len(set(ids)) or set(ids) != set(manifest['videos']['overlays']):
         raise ValueError('Entry IDs and overlay videos must correspond one-to-one')
@@ -202,6 +212,8 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
         print('VERIFIED_DELIVERY', backbone, target, sha(final), flush=True)
         return old
     entries, delivered, normalized, excluded = [], [], [], []
+    detail_normalized = []
+    detail_overview, detail_overview_probe = None, None
     with tempfile.TemporaryDirectory(prefix='.package_work_', dir=target) as temporary:
         work = Path(temporary)
         for index, case in enumerate(cases):
@@ -229,6 +241,8 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
                 raise ValueError('Exactly one Frozen K0 entry is required')
             baseline_metrics = scalar_metrics(baseline[0])
             comparison_rel = str(Path(case['name']) / manifest['videos']['comparison'])
+            detail_rel = (str(Path(case['name']) / manifest['videos']['detail_comparison'])
+                          if manifest['videos'].get('detail_comparison') is not None else None)
             for entry in manifest['entries']:
                 values = scalar_metrics(entry)
                 primary = 'PVE_H_Full_mm' if number(values.get('PVE_H_Full_mm')) else 'MVE_mm' if number(values.get('MVE_mm')) else None
@@ -243,6 +257,8 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
                     overlay_video=str(Path(case['name']) / manifest['videos']['overlays'][str(entry['id'])]),
                     source_manifest_sha256=case['source_manifest_sha256'], metrics=values,
                     baseline_metrics=baseline_metrics))
+                if detail_rel is not None:
+                    entries[-1]['detail_comparison_video'] = detail_rel
             segment = work / f'{index:03d}.mp4'
             log = target / f'00_concat_normalize_{index:03d}.log'
             run([ffmpeg, '-hide_banner', '-nostdin', '-y', '-hwaccel', 'none',
@@ -254,6 +270,20 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
             if [checked['width'], checked['height']] != [1920, 1440] or abs(checked['fps'] - 30) > 1e-6:
                 raise ValueError('Failed video normalization')
             normalized.append((segment, checked))
+            if detail_rel is not None:
+                detail_segment = work / f'detail_{index:03d}.mp4'
+                run([ffmpeg, '-hide_banner', '-nostdin', '-y', '-hwaccel', 'none',
+                     '-i', target / detail_rel, '-an', '-vf',
+                     'fps=30,scale=1920:1440:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2,pad=1920:1440:(ow-iw)/2:(oh-ih)/2:color=white,setsar=1',
+                     '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p',
+                     '-threads', '4', '-filter_threads', '1', '-movflags', '+faststart', detail_segment],
+                    target / f'00_concat_detail_normalize_{index:03d}.log')
+                detail_checked = probe(detail_segment, ffprobe)
+                if ([detail_checked['width'], detail_checked['height']] != [1920, 1440]
+                        or abs(detail_checked['fps'] - 30) > 1e-6
+                        or detail_checked['frames'] != checked['frames']):
+                    raise ValueError('Failed detail video normalization')
+                detail_normalized.append((detail_segment, detail_checked))
             delivered.append(dict(case=case['name'], role=case['item'].get('role', 'unspecified'),
                 source_output=str(source), source_manifest_sha256=case['source_manifest_sha256'],
                 original_binding=manifest['binding'], spec=case['item'].get('spec'),
@@ -262,6 +292,9 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
                 frames=manifest['frames'], fps=manifest['fps'], width=manifest['width'],
                 height=manifest['height'], normalized=checked, video_checks=case['video_checks'],
                 copied_files=copied))
+            if detail_rel is not None:
+                delivered[-1]['detail_comparison'] = detail_rel
+                delivered[-1]['detail_normalized'] = detail_checked
         listing = work / 'concat.txt'
         listing.write_text(''.join("file '" + str(p).replace("'", "'\\''") + "'\n" for p, _ in normalized))
         overview = target / f'00_START_HERE_{backbone.upper()}_COMPARE_ALL.mp4'
@@ -273,8 +306,24 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
         if overview_probe['frames'] != sum(p['frames'] for _, p in normalized):
             raise ValueError('Overview frame count does not equal normalized cases')
         partial.replace(overview)
+        if detail_normalized:
+            detail_listing = work / 'concat_detail.txt'
+            detail_listing.write_text(''.join(
+                "file '" + str(p).replace("'", "'\\''") + "'\n" for p, _ in detail_normalized))
+            detail_overview = target / f'00_START_HERE_{backbone.upper()}_DETAIL_ALL.mp4'
+            detail_partial = detail_overview.with_name(detail_overview.stem + '.partial.mp4')
+            run([ffmpeg, '-hide_banner', '-nostdin', '-y', '-f', 'concat', '-safe', '0',
+                 '-i', detail_listing, '-an', '-c', 'copy', '-movflags', '+faststart', detail_partial],
+                target / '00_concat_detail_join.log')
+            detail_overview_probe = probe(detail_partial, ffprobe)
+            if detail_overview_probe['frames'] != sum(p['frames'] for _, p in detail_normalized):
+                raise ValueError('Detail overview frame count does not equal normalized cases')
+            detail_partial.replace(detail_overview)
     atomic_text(target / '00_index.csv', csv_text(entries))
-    lines = ['MotionTTT 白膜叠原视频对比 — ' + backbone.upper(),
+    reference_display = plan.get('display_mode') == 'unmasked_reference_dashed_D'
+    title = ('MotionTTT 白膜叠无遮挡RGB参考对比 — ' if reference_display
+             else 'MotionTTT 白膜叠原视频对比 — ')
+    lines = [title + backbone.upper(),
              '版本：' + version, '',
              '1. 先打开 ' + overview.name + '，按预声明案例顺序连续浏览。',
              '   总览统一为1920×1440、30fps，按比例缩放并留白；单案例原始分辨率版本保留在子目录。',
@@ -285,7 +334,19 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
              '4. BEDLAM遮挡指标与EMDB全身指标分开理解。自然场景白膜可能采用X-ray叠加，',
              '   具体相机、深度遮挡、轨迹、选取策略和限制以源comparison_manifest.binding为准。',
              '5. 本包不复制NPZ预测或数据集。完整视频帧数、逐文件SHA和源清单绑定见00_delivery_manifest.json。',
-             '', '案例顺序：']
+             '']
+    if detail_overview is not None:
+        lines += ['局部对比入口：' + detail_overview.name,
+                  '主总览用于查看整段动作和全身；DETAIL总览用于查看同帧遮挡区域的局部差异。',
+                  '局部与主对比视频同帧数、同帧率；总览均统一为1920×1440、30fps。', '']
+    if reference_display:
+        lines += ['显示方式：Unmasked RGB reference — visualization only。',
+                  '人工部署遮挡案例仅在可视化时使用遮挡前同帧RGB；黄色虚线是模型实际部署遮挡D的轮廓，',
+                  '并非新增监督或模型可见输入。实际全黑遮挡输入保留在画面的小缩略图中。',
+                  '预测、输入、相机与指标均沿用已封存运行；此处没有重新推理或修改预测。',
+                  'EMDB实拍场景保留原始视频，不恢复自然遮挡后未知的像素。',
+                  '未遮挡RGB仅是外观参考，不等同于三维GT；衣物轮廓差异不能直接解释为三维误差。', '']
+    lines += ['案例顺序：']
     lines += [f'{i + 1:02d}. {c["case"]} | {c["role"]} | {c["frames"]}帧 @{float(c["fps"]):.6g}fps'
               for i, c in enumerate(delivered)]
     atomic_text(target / '00_查看说明.txt', '\n'.join(lines) + '\n')
@@ -302,6 +363,14 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
         excluded_source_files=excluded, files=files, manifest_self_excluded_from_files=True,
         prediction_or_weight_ensemble=False, new_inference_run=False, labels_loaded=False,
         actual_image_inspection=False, visual_approval_automatic=False)
+    if detail_overview is not None:
+        result.update(detail_overview=str(detail_overview.relative_to(target)),
+                      detail_overview_probe=detail_overview_probe,
+                      detail_case_count=len(detail_normalized),
+                      detail_total_case_frames=sum(int(c['frames']) for c in delivered
+                                                   if c.get('detail_comparison')))
+    if reference_display:
+        result['display_mode'] = plan['display_mode']
     write(final, result)
     print('PACKAGED', backbone, target, 'cases', len(cases), 'frames',
           overview_probe['frames'], 'manifest_sha256', sha(final), flush=True)

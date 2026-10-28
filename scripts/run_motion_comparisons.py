@@ -21,13 +21,14 @@ def write(p,d):
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--plan',required=True);ap.add_argument('--gpu-uuids',nargs='+',required=True)
+    ap.add_argument('--render-script',choices=['render_motion_comparison.py','render_motion_reference.py'],default='render_motion_comparison.py')
     a=ap.parse_args();plan_path=Path(a.plan).resolve();plan=read(plan_path);run=plan_path.parent
     assert len(a.gpu_uuids)==len(set(a.gpu_uuids))
     gpuinfo=subprocess.check_output(['nvidia-smi','--query-gpu=index,uuid,memory.used','--format=csv,noheader,nounits'],text=True)
     known={line.split(',')[1].strip():(int(line.split(',')[0]),int(line.split(',')[2])) for line in gpuinfo.splitlines()}
     for uuid in a.gpu_uuids:
         assert uuid in known and known[uuid][0] in [0,1,2,3] and known[uuid][1]<512,(uuid,known.get(uuid))
-    status={'schema':'finite_qualitative_renderer_v1','plan_sha256':sha(plan_path),'pid':os.getpid(),'gpu_uuids':a.gpu_uuids,'complete':False,'cases':{}}
+    status={'schema':'finite_qualitative_renderer_v1','plan_sha256':sha(plan_path),'pid':os.getpid(),'gpu_uuids':a.gpu_uuids,'complete':False,'render_script':a.render_script,'render_script_sha256':sha(ROOT/'scripts'/a.render_script),'cases':{}}
     sp=run/'execution_status.json';lock=threading.Lock();jobs=queue.Queue()
     for case in plan['cases']:jobs.put(case)
     logs=run/'logs';logs.mkdir(exist_ok=True)
@@ -38,7 +39,7 @@ def main():
             identity=case['backbone']+'/'+case['case'];log=logs/(identity.replace('/','__')+'.log')
             assert sha(case['spec'])==case['spec_sha256']
             env=dict(os.environ,CUDA_VISIBLE_DEVICES=uuid,OMP_NUM_THREADS='2',OPENBLAS_NUM_THREADS='1',MKL_NUM_THREADS='2')
-            command=[sys.executable,str(ROOT/'scripts/render_motion_comparison.py'),'--spec',case['spec'],'--output',case['output'],'--renderer','cuda']
+            command=[sys.executable,str(ROOT/'scripts'/a.render_script),'--spec',case['spec'],'--output',case['output'],'--renderer','cuda']
             with log.open('ab') as output:
                 proc=subprocess.Popen(command,stdout=output,stderr=subprocess.STDOUT,env=env,cwd=ROOT)
                 with lock:
