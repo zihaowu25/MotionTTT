@@ -247,7 +247,7 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
             log = target / f'00_concat_normalize_{index:03d}.log'
             run([ffmpeg, '-hide_banner', '-nostdin', '-y', '-hwaccel', 'none',
                  '-i', target / comparison_rel, '-an', '-vf',
-                 'fps=30,scale=1920:1440:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1920:1440:(ow-iw)/2:(oh-ih)/2:color=white,setsar=1',
+                 'fps=30,scale=1920:1440:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2,pad=1920:1440:(ow-iw)/2:(oh-ih)/2:color=white,setsar=1',
                  '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p',
                  '-threads', '4', '-filter_threads', '1', '-movflags', '+faststart', segment], log)
             checked = probe(segment, ffprobe)
