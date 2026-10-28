@@ -21,7 +21,7 @@ def write(p,d):
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--plan',required=True);ap.add_argument('--gpu-uuids',nargs='+',required=True)
-    ap.add_argument('--render-script',choices=['render_motion_comparison.py','render_motion_reference.py'],default='render_motion_comparison.py')
+    ap.add_argument('--render-script',choices=['render_motion_comparison.py','render_motion_reference.py','render_motion_gt_multiview.py'],default='render_motion_comparison.py')
     a=ap.parse_args();plan_path=Path(a.plan).resolve();plan=read(plan_path);run=plan_path.parent
     assert len(a.gpu_uuids)==len(set(a.gpu_uuids))
     gpuinfo=subprocess.check_output(['nvidia-smi','--query-gpu=index,uuid,memory.used','--format=csv,noheader,nounits'],text=True)

@@ -346,6 +346,19 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
                   '预测、输入、相机与指标均沿用已封存运行；此处没有重新推理或修改预测。',
                   'EMDB实拍场景保留原始视频，不恢复自然遮挡后未知的像素。',
                   '未遮挡RGB仅是外观参考，不等同于三维GT；衣物轮廓差异不能直接解释为三维误差。', '']
+    if plan.get('display_mode') == 'root_centered_gt_multiview':
+        lines = ['MotionTTT 三维 GT/预测叠加 — ' + backbone.upper(), '版本：' + version, '',
+            '先打开 ' + overview.name + '，或进入案例子目录查看原始高清对比视频。',
+            '每列是一种配置；每行是固定参考视角0°、斜视45°、侧视90°。',
+            '每一个视窗均同时叠加白色预测白膜与青色三维GT（透明表面、线框及轮廓）。',
+            '青色GT采用X-ray叠加，在预测白膜后方也保留可见性；不是物理遮挡渲染。',
+            '所有配置使用相同帧、同一比例和固定相机。只去除各自骨盆平移，不作旋转/尺度拟合。',
+            'BEDLAM使用SMPL-X完整网格；EMDB先把预测映射到GT的SMPL拓扑，采用非PA MVE的骨盆对齐。',
+            '未放大或变形预测误差；每个视角都保持真实米制比例。',
+            'GT只由离线可视化程序读取，不参与在线TTT；没有重新推理、调参或挑选新权重。',
+            '画面指标是片段均值（mm）；gain=冻结误差−当前误差，正值表示更准确。',
+            '更换视角有助于观察深度差异，但毫米级收益未必肉眼明显；失败案例保留。',
+            '完整媒体SHA、GT绑定、拓扑映射和指标重现误差见各comparison_manifest.json。', '']
     lines += ['案例顺序：']
     lines += [f'{i + 1:02d}. {c["case"]} | {c["role"]} | {c["frames"]}帧 @{float(c["fps"]):.6g}fps'
               for i, c in enumerate(delivered)]
@@ -369,7 +382,7 @@ def package_backbone(plan_path, plan, cases, ffmpeg, ffprobe):
                       detail_case_count=len(detail_normalized),
                       detail_total_case_frames=sum(int(c['frames']) for c in delivered
                                                    if c.get('detail_comparison')))
-    if reference_display:
+    if plan.get('display_mode'):
         result['display_mode'] = plan['display_mode']
     write(final, result)
     print('PACKAGED', backbone, target, 'cases', len(cases), 'frames',
