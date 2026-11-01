@@ -29,6 +29,19 @@ def main():
         if failures:raise RuntimeError('Training queue failure; automatic next stages refused')
         time.sleep(30)
     if node==0:
+        # Final checkpoint flags can precede another node's logger shutdown.
+        # Do not let the first idle coordinator certify a still-running rank.
+        while True:
+            tasks=list((OUT/'queue').glob('*.task.json'))
+            pending=[p for p in tasks if not p.with_suffix('.exit.json').exists()]
+            exits=[dict(task=str(p),**read(p.with_suffix('.exit.json'))) for p in tasks if p.with_suffix('.exit.json').exists()]
+            bad=[r for r in exits if r['exit_code']!=0]
+            if bad:raise RuntimeError('A training/probe process failed after checkpoint publication')
+            if tasks and not pending:
+                write(OUT/'training_process_acceptance.json',dict(complete=True,processes=len(exits),exits=exits,
+                    every_process_exit_zero=True,checkpoint_marker_alone_not_used=True,time=time.time()))
+                break
+            time.sleep(5)
         if not (OUT/'training_acceptance.json').exists():checked('paper_eval_genmo1024.py',['verify'],d/'verify.log',[])
         if not (OUT/'evaluation_plan.json').exists():checked('paper_eval_genmo1024_evaluate.py',['prepare'],d/'prepare.log',[])
         if not (OUT/'preflight/evaluation_smoke.json').exists():
