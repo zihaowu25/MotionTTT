@@ -38,8 +38,15 @@ def main():
             bad=[r for r in exits if r['exit_code']!=0]
             if bad:raise RuntimeError('A training/probe process failed after checkpoint publication')
             if tasks and not pending:
+                recovery=OUT/'revisions/static_rendezvous_20261103/acknowledged_startup_failure.json'
+                archived=[]
+                if recovery.exists():
+                    ack=read(recovery)
+                    assert ack['complete'] and ack['before_model_initialization'] and ack['checkpoint_unchanged']
+                    archived=[dict(path=str(recovery),sha256=__import__('hashlib').sha256(recovery.read_bytes()).hexdigest(),failure=ack)]
                 write(OUT/'training_process_acceptance.json',dict(complete=True,processes=len(exits),exits=exits,
-                    every_process_exit_zero=True,checkpoint_marker_alone_not_used=True,time=time.time()))
+                    every_accepted_process_exit_zero=True,archived_startup_failures=archived,
+                    checkpoint_marker_alone_not_used=True,time=time.time()))
                 break
             time.sleep(5)
         if not (OUT/'training_acceptance.json').exists():checked('paper_eval_genmo1024.py',['verify'],d/'verify.log',[])

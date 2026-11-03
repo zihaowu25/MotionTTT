@@ -22,11 +22,20 @@ def folder(v,s):return OUT/'training'/f'{v}_seed{s}'
 def run_task(spec):
     job=read(spec);env={**os.environ,'CUDA_VISIBLE_DEVICES':','.join(map(str,job['gpus'])),'OMP_NUM_THREADS':'1','MKL_NUM_THREADS':'1','WANDB_MODE':'online'}
     command=['python','-u']
-    if job['variant']!='Static':command+=['-m','torch.distributed.run','--standalone','--nnodes=1','--nproc_per_node=2']
+    if job['variant']!='Static':
+        # Disjoint GPU allocations also own disjoint fixed, non-ephemeral ports.
+        # Static rendezvous shares the agent store with ranks, avoiding the
+        # second ephemeral-listener race seen in standalone rendezvous.
+        port=28140+min(job['gpus'])
+        with socket.socket() as check:
+            check.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+            check.bind(('127.0.0.1',port))
+        command+=['-m','torch.distributed.run','--nnodes=1','--nproc_per_node=2',
+                  '--rdzv_backend=static','--master_addr=127.0.0.1',f'--master_port={port}']
     command+=[str(DRIVER),job['action'],'--variant',job['variant'],'--seed',str(job['seed'])]
     if job['action']=='train':command+=['--until-update',str(job['until'])]
     shell='source /kling_test/gen4/wuzihao08/activate_base.sh && exec '+shlex.join(command)
-    begin=time.time();status=dict(spec=job,started=begin,process=process(os.getpid()),host=socket.gethostname())
+    begin=time.time();status=dict(spec=job,started=begin,process=process(os.getpid()),host=socket.gethostname(),command=command,network_only_revision='static_rendezvous_20261103')
     write(Path(spec).with_suffix('.started.json'),status)
     try:
         result=subprocess.run(['bash','-lc',shell],cwd=ROOT,env=env)
