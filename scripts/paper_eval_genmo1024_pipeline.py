@@ -8,16 +8,61 @@ HOSTS=('a800bcctest0130-bd.bce.kwaidc.com','a800bcctest0054-bd.bce.kwaidc.com')
 def read(p):return json.loads(Path(p).read_text())
 def write(p,x):
     p=Path(p);p.parent.mkdir(parents=True,exist_ok=True);t=p.with_suffix(p.suffix+'.tmp');t.write_text(json.dumps(x,indent=2));os.replace(t,p)
-def launch(script,args,log,devices=None):
+def identity(pid):
+    try:
+        p=Path('/proc')/str(pid);s=(p/'stat').read_text().rsplit(')',1)[1].split()
+        return dict(pid=pid,ticks=s[19],state=s[0],args=[x.decode() for x in (p/'cmdline').read_bytes().split(b'\0') if x])
+    except (OSError,IndexError):return None
+def checksum(path):
+    return __import__('hashlib').sha256(Path(path).read_bytes()).hexdigest()
+class RecordedProcess:
+    """Adopt a surviving wrapper or reuse an actual, recorded zero exit."""
+    def __init__(self,spec):self.spec=Path(spec)
+    def poll(self):
+        e=self.spec.with_suffix('.exit.json')
+        if e.exists():return read(e)['exit_code']
+        p=self.spec.with_suffix('.started.json')
+        if not p.exists():raise RuntimeError('Unproven prior worker start: '+str(self.spec))
+        old=read(p)['wrapper'];now=identity(old['pid'])
+        if now and now['ticks']==old['ticks'] and now['state']!='Z':return None
+        raise RuntimeError('Worker vanished without an actual exit receipt: '+str(self.spec))
+    def wait(self):
+        while True:
+            value=self.poll()
+            if value is not None:return value
+            time.sleep(5)
+def run_child(spec):
+    spec=Path(spec);job=read(spec)
+    assert checksum(ROOT/'scripts'/job['script'])==job['source_sha256']
+    assert checksum(OUT/'evaluation_plan.json')==job['evaluation_plan_sha256']
     env={**os.environ,'OMP_NUM_THREADS':'1','MKL_NUM_THREADS':'1','WANDB_MODE':'online'}
-    if devices is not None:env['CUDA_VISIBLE_DEVICES']=','.join(map(str,devices))
-    shell='source /kling_test/gen4/wuzihao08/activate_base.sh && exec '+shlex.join(['python','-u',str(ROOT/'scripts'/script),*args])
+    if job['devices'] is not None:env['CUDA_VISIBLE_DEVICES']=','.join(map(str,job['devices']))
+    shell='source /kling_test/gen4/wuzihao08/activate_base.sh && exec '+shlex.join(['python','-u',str(ROOT/'scripts'/job['script']),*job['args']])
+    with Path(job['log']).open('ab',buffering=0) as f:
+        child=subprocess.Popen(['bash','-lc',shell],cwd=ROOT,env=env,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT)
+        start=dict(wrapper=identity(os.getpid()),child=identity(child.pid),started=time.time(),spec_sha256=checksum(spec))
+        write(spec.with_suffix('.started.json'),start)
+        code=child.wait()
+    write(spec.with_suffix('.exit.json'),dict(**start,exit_code=code,finished=time.time(),actual_child_wait=True))
+    return code
+def launch(script,args,log,devices=None):
     log=Path(log);log.parent.mkdir(parents=True,exist_ok=True)
-    with log.open('ab',buffering=0) as f:
-        return subprocess.Popen(['bash','-lc',shell],cwd=ROOT,env=env,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT)
+    spec=log.with_suffix('.task.json')
+    job=dict(script=script,args=args,log=str(log),devices=devices,source_sha256=checksum(ROOT/'scripts'/script),evaluation_plan_sha256=checksum(OUT/'evaluation_plan.json'))
+    if spec.exists():
+        assert read(spec)==job,'Post-worker resume binding changed'
+        return RecordedProcess(spec)
+    write(spec,job)
+    with log.with_suffix('.launcher.log').open('ab',buffering=0) as f:
+        return subprocess.Popen([sys.executable,'-u',str(Path(__file__).resolve()),'run-child','--spec',str(spec)],cwd=ROOT,
+            stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
+def exit_receipt(log,code):
+    path=Path(log).with_suffix('.task.exit.json')
+    record=read(path)
+    assert record['exit_code']==code and record['actual_child_wait']
+    return record
 def checked(script,args,log,devices=None):
-    p=launch(script,args,log,devices);code=p.wait()
-    write(Path(log).with_suffix('.exit.json'),dict(exit_code=code,finished=time.time(),script=script,args=args))
+    p=launch(script,args,log,devices);code=p.wait();exit_receipt(log,code)
     if code:raise RuntimeError(f'{script} {args} exited {code}; see {log}')
 def main():
     host=socket.gethostname();assert host in HOSTS;node=HOSTS.index(host)
@@ -68,7 +113,7 @@ def main():
         for p,log in processes:
             code=p.poll()
             if code is None:waiting.append((p,log));continue
-            write(log.with_suffix('.exit.json'),dict(exit_code=code,finished=time.time()))
+            exit_receipt(log,code)
             if code:raise RuntimeError(f'Post-training worker exited {code}: {log}')
         processes=waiting;time.sleep(10)
     write(OUT/'queue'/f'{host}.active.json',dict(time=time.time(),gpus=[],stage='evaluation_complete'))
@@ -79,6 +124,9 @@ def main():
     write(d/'status.json',dict(stage='awaiting_actual_visual_review',numeric_workers_complete=True,complete=False,
         gpu_fill_kept_running=True,time=time.time()))
 if __name__=='__main__':
+    if len(sys.argv)>1:
+        assert sys.argv[1]=='run-child' and sys.argv[2]=='--spec' and len(sys.argv)==4
+        sys.exit(run_child(sys.argv[3]))
     try:main()
     except BaseException as e:
         write(OUT/'pipeline'/socket.gethostname()/'error.json',dict(type=type(e).__name__,message=str(e),time=time.time(),fill_manager_left_running=True))
