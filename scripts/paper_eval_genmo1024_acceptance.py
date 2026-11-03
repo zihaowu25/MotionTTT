@@ -69,18 +69,20 @@ def audit():
             case=read(task['case_json']);values=independent_values(case,task['prediction'])
             delta={k:abs(values[k]-score['metrics'][k]) for k in (H,C,A) if values[k] is not None and score['metrics'][k] is not None}
             assert delta and max(delta.values())<1e-6,delta;maximum=max(maximum,max(delta.values()))
-            old=PREVIOUS/'predictions/genmo/fixed_n2_default'/case['name']/'k00.npz'
+            old=(Path(task['prediction']).parent/'frozen_reference/k00.npz') if cfg['method']=='static' else (Path(task['prediction']).parent/'k00.npz')
             with np.load(task['prediction'],allow_pickle=False) as new,np.load(old,allow_pickle=False) as frozen:
                 assert np.array_equal(new['root_world'],frozen['root_world'])
                 assert np.array_equal(new['frame_ids'],frozen['frame_ids']) and np.array_equal(new['timestamps'],frozen['timestamps'])
             selected.append(dict(task=task['id'],case=case['name'],configuration=cfg['id'],status='checked',
                 independent_values=values,absolute_differences_mm=delta,prediction_sha256=sha(task['prediction']),score_sha256=sha(task['output']),
-                root_and_time_equal_to_frozen=True))
+                root_and_time_equal_to_frozen=True,frozen_reference=str(old),frozen_reference_sha256=sha(old)))
     write(OUT/'acceptance/independent_metric_audit.json',dict(complete=True,records=selected,max_abs_difference_mm=maximum,
         selection='Two SHA-selected declared cases per each of 12 new configuration/seed pairs, failures retained',
         independent_arithmetic='Frame-wise matrix projection, dense weighted pelvis, point-count reductions in float64',
         shared_inputs='Immutable GT, observations, raster and accepted topology weights only',source_sha256=sha(__file__),
-        model_or_hyperparameter_selection=False))
+        model_or_hyperparameter_selection=False,
+        root_reference='Same-execution per-task W=0 (Static: frozen_reference), exact equality required',
+        cross_execution_frozen_parity=dict(path=str(OUT/'preflight/cross_execution_frozen_parity.json'),sha256=sha(OUT/'preflight/cross_execution_frozen_parity.json'))))
     print('INDEPENDENT_POSITION_AUDIT',len(selected),maximum,flush=True)
 
 def prepare_visual():
@@ -127,6 +129,7 @@ def render(index):
     import paper_eval_visualize_video_v2 as video_renderer
     spec=read(OUT/'visual_audit/selection.json')['specs'][index];cfg=spec['config'];case=read(spec['case_path'])
     assert sha(spec['case_path'])==spec['case_sha256']
+    context_checks={}
     def load_predictions(bone,case,candidate):
         reference='fixed_n2_visible_off' if cfg['visible_weight']==0 else 'fixed_n2_default'
         specs=[('Frozen',PREVIOUS,'fixed_n2_default',0),('Fixed (Vis. off)' if cfg['visible_weight']==0 else 'Fixed-Basis TTT',PREVIOUS,reference,3),
@@ -140,7 +143,21 @@ def render(index):
             proof[label]=dict(prediction=str(path),prediction_sha256=sha(path),score=str(score),score_sha256=sha(score),status=side['status'],configuration_id=config,step=k)
         base=next(iter(data.values()))
         for d in data.values():
-            for key in ['K','T_camera_from_world','root_world','frame_ids','timestamps']:assert np.array_equal(d[key],base[key]),key
+            for key in ['K','T_camera_from_world','frame_ids','timestamps']:assert np.array_equal(d[key],base[key]),key
+        fixed=list(data.values())[1];candidate_data=list(data.values())[2]
+        assert np.array_equal(fixed['root_world'],base['root_world'])
+        candidate_folder=OUT/'predictions/genmo'/cfg['id']/case['name']
+        frozen_reference=candidate_folder/('frozen_reference/k00.npz' if cfg['method']=='static' else 'k00.npz')
+        with np.load(frozen_reference,allow_pickle=False) as z:
+            assert np.array_equal(candidate_data['root_world'],z['root_world'])
+            cross=float(np.abs(np.asarray(z['root_world'],np.float64)-np.asarray(base['root_world'],np.float64)).max())
+        parity=read(OUT/'preflight/cross_execution_frozen_parity.json')
+        assert parity['complete'] and parity['all_within_existing_zero_export_tolerance']
+        assert cross<=parity['tolerance_m']
+        context_checks.update(TTT_root_equal_to_same_execution_frozen=True,fixed_root_equal_to_its_frozen=True,
+            candidate_frozen_reference=str(frozen_reference),candidate_frozen_sha256=sha(frozen_reference),
+            cross_execution_max_root_abs_m=cross,cross_execution_tolerance_m=parity['tolerance_m'],
+            parity_sha256=sha(OUT/'preflight/cross_execution_frozen_parity.json'),predictions_modified=False)
         return data,proof
     renderer.load_predictions=load_predictions;video_renderer.load_predictions=load_predictions
     renderer.OUT=OUT;video_renderer.OUT=OUT
@@ -156,7 +173,7 @@ def render(index):
         value=renderer.render_case('genmo',case['name'],cfg['id'],dest,False)
     write(dest/'wrapper_receipt.json',dict(complete=True,source_sha256=sha(__file__),selection=spec,
         exporter=str(dest/'export.json'),export_sha256=sha(dest/'export.json'),
-        actual_image_inspection=False,continuous_playback_observed=False))
+        actual_image_inspection=False,continuous_playback_observed=False,root_comparison=context_checks))
     print('VISUAL_EXPORT_COMPLETE',spec['id'],len(value['sheets']),flush=True)
 
 def automatic():
