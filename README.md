@@ -45,13 +45,15 @@ For DuoMo use the DuoMo repository, the revision above, and `configs/duomo.examp
 
 A prepared case contains the deployment conditions and support views, their own frozen baseline predictions and the saved 2D observations. Supports must be constructed from pixels at preparation time. Use the deployment video itself, including any existing occlusion. Supply target-person observations produced from permitted video evidence.
 
+When preparing DuoMo inputs on a multi-GPU host, expose one GPU per process with `CUDA_VISIBLE_DEVICES` (for example, `CUDA_VISIBLE_DEVICES=0 python scripts/data/prepare.py ...`). To prepare several clips in parallel, assign each process a different GPU and output file.
+
 - **GENMO.** Supply a JSON object with `frames` (an ordered list of RGB image paths), `camera` (NPZ), `target_observations` (NPZ), and optionally `deployment_mask` and integer `seed`. The camera file contains `K[T,3,3]`, `T_camera_from_world[T,4,4]`, increasing integer `frame_ids[T]` and `timestamps[T]` in seconds. Person-association hints contain deployment-image pixel coordinates `uv[T,P,2]` and a boolean `allowed[T,P]`. A supplied occlusion raster has a boolean `mask[T,H,W]`. The frontend extracts the actual recovery targets from RGB.
 - **DuoMo.** Supply `video` (a video file) or `frames` (ordered image paths) with a `camera` NPZ. The camera uses the same array names as GENMO, with the first frame defining the world origin and orientation. Optional arrays are boolean `frame_valid[T]` and `image_size[T,2]` in width–height order. A controlled clip can also specify a boolean `deployment_mask` NPY of shape `[T,H,W]`. Set `seed` and `support_seed` to reproduce sampling and support selection. The prepared `case.pt` can be moved and reused for Frozen, Fixed and Meta. Configure custom frontend weight locations with `paths.rgb_yolo`, `rgb_vitpose`, `rgb_phmr_dir` and `rgb_dense_dir`.
 
 ```bash
 python scripts/data/prepare.py --config configs/genmo.local.json \
-  --input data/clip.json --output cache/clip --supports 2
-motionttt infer --config configs/genmo.local.json --case cache/clip \
+  --input data/clip.json --output cache/clip.pt --supports 2
+motionttt infer --config configs/genmo.local.json --case cache/clip.pt \
   --mode fixed --output outputs/clip-fixed.npz
 ```
 
@@ -60,7 +62,7 @@ motionttt infer --config configs/genmo.local.json --case cache/clip \
 Frozen runs the native prediction with zero fast weights. Fixed runs video-specific SGD with a seeded orthonormal basis. Meta uses the same online procedure with a trained basis. For a paired comparison prepare the input once and reuse it. Inference does not take 3D labels.
 
 ```bash
-bash scripts/inference/compare.sh configs/genmo.local.json cache/clip \
+bash scripts/inference/compare.sh configs/genmo.local.json cache/clip.pt \
   weights/genmo_seed11.npz outputs/clip
 ```
 
@@ -78,7 +80,7 @@ For historical DuoMo runs select the Meta-Historical checkpoint and its `receipt
 ## Train the shared basis
 
 Prepare an ordered JSON **array** of training episodes. Each entry has the form
-`{"split":"train","case":"cases/clip01","labels":"labels/clip01.npz"}`.
+`{"split":"train","case":"cases/clip01.pt","labels":"labels/clip01.npz"}`.
 Entries are read in order, including intentional repetitions. Supply enough valid episodes for the requested number of effective updates, plus replacements if support construction fails. Use separate schedules for separate seeds when reproducing different sampling orders. Inference and training read 3D labels through separate interfaces.
 
 For DuoMo, the training NPZ contains the ordered `frame_ids`, `centered_mesh[T,595,3]` in meters and `hidden_valid[T,595]`. For GENMO, provide `frame_ids`, `mesh_world[T,595,3]`, `root_world[T,3]`, `label_valid[T,595]` and `hidden[T,595]`. GENMO can also read a training-only JSON with `labels` and `deployment_mask` paths and project the sparse labels into that raster. Surface order, root definitions, timestamps and cameras must match the prepared input.
