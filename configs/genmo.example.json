@@ -1,0 +1,12 @@
+{
+  "backbone": "genmo",
+  "paths": {
+    "upstream_root": "../third_party/GENMO",
+    "checkpoint": "../third_party/GENMO/inputs/pretrained/gem_smpl.ckpt",
+    "detector_checkpoint": "../checkpoints/yolo/yolov8x.pt",
+    "pose_checkpoint": "../checkpoints/vitpose/vitpose-h-multi-coco.pth",
+    "image_checkpoint": "../checkpoints/hmr2/epoch=10-step=25000.ckpt",
+    "surface_mapping": "../checkpoints/surface_mapping.pkl",
+    "pelvis_regressor": "../checkpoints/pelvis_regressor.pt"
+  }
+}

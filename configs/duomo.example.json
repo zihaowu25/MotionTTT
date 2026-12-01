@@ -1,0 +1,8 @@
+{
+  "backbone": "duomo",
+  "paths": {
+    "upstream_root": "../third_party/DuoMo",
+    "checkpoint_root": "../third_party/DuoMo/data/checkpoints",
+    "smplx_model_dir": "../third_party/DuoMo/data/body_models/smplx"
+  }
+}

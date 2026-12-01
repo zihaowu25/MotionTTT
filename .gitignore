@@ -64,3 +64,4 @@ configs/*.local.json
 
 # macOS transfer metadata
 ._*
+*.pkl

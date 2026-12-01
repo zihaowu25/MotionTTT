@@ -1,54 +1,117 @@
 # MotionTTT
 
-An independent research implementation of video-specific test-time training for occluded human motion reconstruction.
+**Test-Time Self-Supervised Learning for Motion Diffusion from Occluded Videos**
 
-For each video, reliable visible 2D observations define additional RGB masking and recovery tasks. Test-time training updates video-specific low-rank fast weights; the updated diffusion model then reconstructs the original input. Fast weights reset to zero between videos. Optional offline meta learning learns the update basis using training-only 3D labels. Test-time updates do not use 3D labels, and root translation stays frozen in the current pose-correction protocols.
+MotionTTT uses reliable 2D observations from a video to correct its 3D pose reconstruction. It temporarily masks visible body regions in the RGB input, recomputes the affected visual conditions, and updates low-rank fast weights inside a frozen motion denoiser. It then reconstructs the original video with the updated weights and the original frozen root trajectory. Each video starts with zero fast weights. A shared update basis can also be learned on training videos with paired 3D labels.
 
-## Backbone integrations
+## Choose a backbone
 
-| Integration | Implementation | Experiment boundary |
+| | DuoMo | GENMO |
 | --- | --- | --- |
-| DuoMo | Existing provider and experiment engines; stable export in `motionttt/backbones/duomo/` | Historical checkpoints, source bindings and results remain recoverable at their recorded commits. |
-| GENMO / GEM-SMPL | `motionttt/backbones/gem/` and `motionttt/experiments/gem/` | Pinned full diffusion model, differentiable 50-step sampling, independent three-seed meta training and paired evaluation. |
+| Native model | Camera-stage estimation followed by world-space diffusion | GEM-SMPL diffusion with known camera extrinsics |
+| Fast weights | Final world-denoiser block, 512 × 96 | Motion denoiser, 1024 × 96 |
+| Online observations | 595 projected surface correspondences | 17 COCO keypoints |
+| Online loss | Translation- and scale-aligned 2D recovery | Same recovery plus an unaligned visible-anchor term |
+| Basis training | Smooth hidden-region 3D surface error | Equal weights on mean hidden and complementary region errors |
+| Paper inference | 2 support views, 3 SGD updates, 50 sampling steps | 2 support views, 3 SGD updates, 50 sampling steps |
 
-Shared fast-weight, recovery-objective and episode utilities live in `motionttt/ttt/`. Backbone-specific conditioning, body representations and sampling remain separate. The DuoMo integration has not been entirely moved into this shared core.
+Both integrations return full world-space meshes. GENMO uses its native camera-space decoder and supplied extrinsics. Use a separate Python process for each backbone. World coordinates are in meters.
 
-GEM uses the official GEM-SMPL diffusion branch rather than substituting the GEM-X SOMA regression branch. Its current experiment lifts native camera-space predictions using known cameras and preserves the frozen prediction's pelvis translation. Raw diffusion and paired native-IK readouts are evaluated separately. This is a controlled adaptation protocol, not the official end-to-end GEM benchmark.
+## Installation and weights
 
-## Layout
+Use Linux with a CUDA-capable GPU. Start with the upstream environment for your chosen backbone, install its dependencies and pretrained assets, then install this package into the same environment. The shared package requires Python 3.10+, PyTorch 2.4+, NumPy and SciPy. A smaller CPU-only installation can run the shared unit tests. The backbones and RGB frontends have additional dependencies.
 
-```text
-motionttt/ttt/                 shared recovery and fast-weight components; legacy utilities
-motionttt/backbones/gem/       native GEM conditioning, sampling and decoding adapter
-motionttt/backbones/duomo/     stable export of the historical DuoMo integration
-motionttt/experiments/gem/    GEM preparation, meta learning, inference, metrics and media
-scripts/                      finite experiment entrypoints and artifact verification
-configs/                      portable configurations and ignored machine paths
-skills/                       plans, experiment tables and verification documentation
-assets/                       ignored models, caches, checkpoints, logs and media
-```
+| Backbone | Source and tested revision | Assets |
+| --- | --- | --- |
+| DuoMo | [facebookresearch/DuoMo](https://github.com/facebookresearch/DuoMo), `cfc1cdc` | Camera and world checkpoints, mesh converter, SMPL-X bodies, and the upstream RGB frontends |
+| GENMO | [NVlabs/GENMO](https://github.com/NVlabs/GENMO), `16bebf4` | GEM-SMPL checkpoint, native body models, YOLO, ViTPose and HMR2 frontend weights. Basis training also needs the 595-point SMPL-X mapping and the 21-joint regressor. |
 
-## Environment and storage
+Follow the upstream instructions for model and dataset access, notices and licensing. Keep their expected asset layout within each checkout, including any links their setup creates. Store weights and source videos outside version control.
 
-The authoritative server checkout is `/kling_test/gen4/wuzihao08/MotionTTT`; the local checkout mirrors reviewed server commits. The active GENMO experiment uses `kml-gpu-vt2` with eight A800 GPUs.
+Clone MotionTTT and install the backend you plan to use. For GENMO, run
 
 ```bash
-source /kling_test/gen4/wuzihao08/activate_base.sh
-cd /kling_test/gen4/wuzihao08/MotionTTT
-python scripts/gem_ttt.py --help
+git clone --depth 1 https://github.com/zihaowu25/MotionTTT.git
+cd MotionTTT
+git clone --recurse-submodules https://github.com/NVlabs/GENMO.git third_party/GENMO
+git -C third_party/GENMO checkout 16bebf4
+# Complete the GEM-SMPL installation and asset setup in the upstream README.
+python -m pip install -e .
+cp configs/genmo.example.json configs/genmo.local.json
+motionttt --help
 ```
 
-All datasets belong under `/kling_test/gen4/wuzihao08/datasets/MotionTTT`. Models and experiment outputs belong under this repository's ignored `assets/` directory. Reuse verified immutable assets and keep dataset, model, prediction and review provenance. Do not recreate dataset aliases in the parent directory.
+For DuoMo use the DuoMo repository, the revision above, and `configs/duomo.example.json`. Edit the `paths` in your local configuration to point to your installation. Paths in configurations resolve relative to that configuration file. Raw manifests resolve their paths relative to the manifest. Relative output paths resolve from the current working directory.
 
-The finite GEM run is stored at `assets/runs/gem_ttt_v1`. Check its process exit receipts, final checkpoint sidecars and independent `postflight_complete.json` for completion; a queued stage or partial log is insufficient. Do not start a second coordinator for an active run. Numerical evaluation and actual image review precede final paper-table updates.
+## Prepare one video
 
-The ignored protocol document is `skills/plan/067_20261021_gem_ttt_execution_protocol.md`; the server's current experiment tables are `skills/reference/experiment.md`. These documents require explicit server-to-local synchronization. Earlier mathematical debug entrypoints remain available for their historical contracts and are not evidence of reconstruction quality.
+A prepared case contains the deployment conditions and support views, their own frozen baseline predictions and the saved 2D observations. Supports must be constructed from pixels at preparation time. Use the deployment video itself, including any existing occlusion. Supply target-person observations produced from permitted video evidence.
 
-## Third-party sources
+- **GENMO.** Supply a JSON object with `frames` (an ordered list of RGB image paths), `camera` (NPZ), `target_observations` (NPZ), and optionally `deployment_mask` and integer `seed`. The camera file contains `K[T,3,3]`, `T_camera_from_world[T,4,4]`, increasing integer `frame_ids[T]` and `timestamps[T]` in seconds. Person-association hints contain deployment-image pixel coordinates `uv[T,P,2]` and a boolean `allowed[T,P]`. A supplied occlusion raster has a boolean `mask[T,H,W]`. The frontend extracts the actual recovery targets from RGB.
+- **DuoMo.** Supply `video` (a video file) or `frames` (ordered image paths) with a `camera` NPZ. The camera uses the same array names as GENMO, with the first frame defining the world origin and orientation. Optional arrays are boolean `frame_valid[T]` and `image_size[T,2]` in width–height order. A controlled clip can also specify a boolean `deployment_mask` NPY of shape `[T,H,W]`. Set `seed` and `support_seed` to reproduce sampling and support selection. The prepared `case.pt` can be moved and reused for Frozen, Fixed and Meta. Configure custom frontend weight locations with `paths.rgb_yolo`, `rgb_vitpose`, `rgb_phmr_dir` and `rgb_dense_dir`.
 
-Third-party code remains outside this repository, including `open-source/DuoMo` and `open-source/GEM`. Datasets, licensed body models, pretrained weights and media are not vendored. Each run records upstream revisions, configuration, asset hashes and input provenance.
+```bash
+python scripts/data/prepare.py --config configs/genmo.local.json \
+  --input data/clip.json --output cache/clip --supports 2
+motionttt infer --config configs/genmo.local.json --case cache/clip \
+  --mode fixed --output outputs/clip-fixed.npz
+```
 
-- [GENMO / GEM official implementation](https://github.com/NVlabs/GENMO), **GENMO: A GENeralist Model for Human MOtion**, ICCV 2025. The pinned upstream code is distributed under the **NVIDIA OneWay Noncommercial License**; retain its `LICENSE` and `ATTRIBUTIONS.md` and follow the applicable model and third-party terms.
-- [DuoMo paper](https://arxiv.org/abs/2603.03265), **DuoMo: Dual Motion Diffusion for World-Space Human Reconstruction**. Refer to the separately installed checkout for its upstream license and attribution.
+## Compare Frozen, Fixed and Meta
 
-Experimental gains, failure cases, source overlap and benchmark limitations must be reported from the corresponding completed run rather than inferred from this implementation overview.
+Frozen runs the native prediction with zero fast weights. Fixed runs video-specific SGD with a seeded orthonormal basis. Meta uses the same online procedure with a trained basis. For a paired comparison prepare the input once and reuse it. Inference does not take 3D labels.
+
+```bash
+bash scripts/inference/compare.sh configs/genmo.local.json cache/clip \
+  weights/genmo_seed11.npz outputs/clip
+```
+
+The script writes `frozen.npz`, `fixed.npz` and `meta.npz`. Each file contains `frame_ids`, `vertices_world[T,10475,3]`, `root_world[T,3]` and JSON `metadata`. Check the metadata for the number of applied updates and any frozen fallback. An existing prediction is protected against accidental replacement. Use the CLI's `--supports` and `--steps` for other budgets, preparing at least the requested number of supports.
+
+A trained basis is a small, backbone-specific NPZ, separate from the native model weights. Use the basis produced by the training command below. If you already have a formal 1,024-update training checkpoint and its completion receipt, you can export it:
+
+```bash
+motionttt export-basis --backbone genmo --source weights/run/final.pt \
+  --receipt weights/run/final.complete.json --output weights/genmo_seed11.npz
+```
+
+For historical DuoMo runs select the Meta-Historical checkpoint and its `receipt.json`. The exporter checks the recorded checksum, completion and tensor dimensions. The Fixed variant needs only the upstream assets.
+
+## Train the shared basis
+
+Prepare an ordered JSON **array** of training episodes. Each entry has the form
+`{"split":"train","case":"cases/clip01","labels":"labels/clip01.npz"}`.
+Entries are read in order, including intentional repetitions. Supply enough valid episodes for the requested number of effective updates, plus replacements if support construction fails. Use separate schedules for separate seeds when reproducing different sampling orders. Inference and training read 3D labels through separate interfaces.
+
+For DuoMo, the training NPZ contains the ordered `frame_ids`, `centered_mesh[T,595,3]` in meters and `hidden_valid[T,595]`. For GENMO, provide `frame_ids`, `mesh_world[T,595,3]`, `root_world[T,3]`, `label_valid[T,595]` and `hidden[T,595]`. GENMO can also read a training-only JSON with `labels` and `deployment_mask` paths and project the sparse labels into that raster. Surface order, root definitions, timestamps and cameras must match the prepared input.
+
+```bash
+motionttt train --config configs/genmo.local.json --manifest data/train-seed11.json \
+  --output runs/genmo-seed11 --updates 1024 --seed 11 --supports 2 --steps 3
+```
+
+The trainer differentiates the post-update 3D loss through the self-supervised inner updates, then updates the shared basis with Adam (learning rate 0.0003, outer gradient clip 1). It saves the basis, optimizer, schedule position and random states after each episode. To continue an interrupted run, repeat its command with `--resume`. Inputs and settings are checked before resuming. A completed run writes `basis.npz`.
+
+## Evaluate a controlled occlusion
+
+```bash
+motionttt evaluate --prediction outputs/clip-fixed.npz --labels data/clip-eval.npz \
+  --output outputs/clip-fixed-pve.json
+```
+
+Provide matched `frame_ids`, full-mesh `vertices_world` in meters, full-mesh label `valid` (per frame or per vertex), unit-sum `pelvis_weights`, `K`, `T_camera_from_world` and a boolean `deployment_mask[T,H,W]`. The evaluator removes each body's own pelvis translation and reports mean vertex error in millimeters and vertex counts. Hidden and Clear partition valid in-image GT projections using the pixel mask. All includes valid out-of-frame vertices. An empty domain yields a JSON null for its error. These are per-clip errors. A paper-style source-equal average also requires grouping cases by source before averaging.
+
+## Repository layout
+
+```text
+configs/                       localizable examples for each backbone
+motionttt/ttt/                 fast-weight injection and 2D recovery updates
+motionttt/backbones/duomo/     RGB preparation, sampling and shape conversion
+motionttt/backbones/genmo/     RGB preparation, native decoding and meta-gradients
+motionttt/                     CLI, portable bases, training, inference and PVE
+scripts/data/                  prepare a clip
+scripts/inference/             compare variants on one prepared clip
+tests/                         small regression tests
+```
+
+To run the tests, install the test extras (`python -m pip install -e '.[test]'`) and run `python -m pytest -q`.
