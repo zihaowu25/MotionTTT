@@ -1,8 +1,6 @@
-# MotionTTT
+# Test-Time Self-Supervised Learning for Motion Diffusion from Occluded Videos
 
-**Test-Time Self-Supervised Learning for Motion Diffusion from Occluded Videos**
-
-MotionTTT uses reliable 2D observations from a video to correct its 3D pose reconstruction. It temporarily masks visible body regions in the RGB input, recomputes the affected visual conditions, and updates low-rank fast weights inside a frozen motion denoiser. It then reconstructs the original video with the updated weights and the original frozen root trajectory. Each video starts with zero fast weights. A shared update basis can also be learned on training videos with paired 3D labels.
+We use reliable 2D observations from each video to supervise test-time training. After masking visible body regions in the RGB input and recomputing the visual conditions, we use the saved observations as recovery targets to update low-rank fast weights in a frozen motion denoiser. The updated denoiser reconstructs 3D motion from the original video while retaining the baseline root trajectory. Fast weights start at zero for each video. A shared update basis can also be learned from training videos with paired 3D labels.
 
 ## Choose a backbone
 
@@ -28,7 +26,7 @@ Use Linux with a CUDA-capable GPU. Start with the upstream environment for your 
 
 Follow the upstream instructions for model and dataset access, notices and licensing. Keep their expected asset layout within each checkout, including any links their setup creates. Store weights and source videos outside version control.
 
-Clone MotionTTT and install the backend you plan to use. For GENMO, run
+Clone this repository and install the backend you plan to use. For GENMO, run
 
 ```bash
 git clone --depth 1 https://github.com/zihaowu25/MotionTTT.git

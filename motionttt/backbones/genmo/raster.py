@@ -1,4 +1,4 @@
-"""Read dense RGB masks or bit-packed MotionTTT masks."""
+"""Load a deployment mask stored as a dense array or packed bits."""
 
 import hashlib
 import numpy as np
