@@ -13,7 +13,7 @@
 /wandb/
 /tensorboard/
 /skills
-/assets/
+/output/
 /baseline_cases/
 
 # Model and dataset artifacts anywhere in the tree
@@ -28,6 +28,8 @@
 *.hdf5
 *.parquet
 *.mp4
+!/assets/genmo.mp4
+!/assets/duomo.mp4
 *.mov
 *.avi
 *.mkv
