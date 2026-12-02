@@ -1,6 +1,6 @@
 # Test-Time Self-Supervised Learning for Motion Diffusion from Occluded Videos
 
-We use reliable 2D observations from each video to supervise test-time training. After masking visible body regions in the RGB input and recomputing the visual conditions, we use the saved observations as recovery targets to update low-rank fast weights in a frozen motion denoiser. The updated denoiser reconstructs 3D motion from the original video while retaining the baseline root trajectory. Fast weights start at zero for each video. A shared update basis can also be learned from training videos with paired 3D labels.
+This repository provides the official implementation of *Test-Time Self-Supervised Learning for Motion Diffusion from Occluded Videos*, a framework for reconstructing 3D human motion from partially occluded videos. Implemented with DuoMo and GENMO, the framework masks reliably observed body regions and uses the saved 2D observations as recovery targets to train video-specific low-rank fast weights within a frozen motion denoiser. The updated denoiser reconstructs motion from the original video while retaining the baseline root trajectory. An optional shared update basis can be learned from paired 3D motion labels during training.
 
 The videos compare the frozen baseline with test-time training at several update counts and show per-frame errors against ground truth.
 
