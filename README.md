@@ -6,8 +6,8 @@ The videos compare the frozen baseline with test-time training at several update
 
 <table>
   <tr>
-    <td width="50%"><video src="https://github.com/user-attachments/assets/0799d48b-c458-4395-83cf-0a85981bd0fb" width="100%" controls muted playsinline></video></td>
-    <td width="50%"><video src="https://github.com/user-attachments/assets/c5ad149c-ff24-4c81-a755-55a3d2434fcd" width="100%" controls muted playsinline></video></td>
+    <td width="50%"><video src="https://github.com/user-attachments/assets/46bf6cab-456e-4ff6-9fb1-f4a69db3eebf" width="100%" controls muted playsinline></video></td>
+    <td width="50%"><video src="https://github.com/user-attachments/assets/2c1effc0-a276-4d5f-a4ac-5db0a696396f" width="100%" controls muted playsinline></video></td>
   </tr>
 </table>
 
