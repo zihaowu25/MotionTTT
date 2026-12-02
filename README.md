@@ -2,6 +2,18 @@
 
 We use reliable 2D observations from each video to supervise test-time training. After masking visible body regions in the RGB input and recomputing the visual conditions, we use the saved observations as recovery targets to update low-rank fast weights in a frozen motion denoiser. The updated denoiser reconstructs 3D motion from the original video while retaining the baseline root trajectory. Fast weights start at zero for each video. A shared update basis can also be learned from training videos with paired 3D labels.
 
+## Demos
+
+Each video compares the frozen baseline with test-time training at several update counts, showing close-ups of occluded limbs and per-frame errors against ground truth.
+
+**GENMO** · [Open MP4](assets/genmo.mp4)
+
+[![GENMO reconstruction demo preview](assets/genmo-preview.jpg)](assets/genmo.mp4)
+
+**DuoMo** · [Open MP4](assets/duomo.mp4)
+
+[![DuoMo reconstruction demo preview](assets/duomo-preview.jpg)](assets/duomo.mp4)
+
 ## Choose a backbone
 
 | | DuoMo | GENMO |
